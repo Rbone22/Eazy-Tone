@@ -30,7 +30,8 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 | **PRESET** | Estilos de voz listos para usar (ver abajo). `*` = has cambiado algún control del preset. |
 | **RETUNE** | Velocidad de corrección: **0 ms** = efecto robot / hard-tune, **10–30 ms** = moderno, **40–100 ms** = natural, **>100 ms** = sutil. |
 | **HUMANIZE** | En notas largas suaviza la corrección para conservar el vibrato y la expresión; las notas cortas se siguen afinando con RETUNE. **0 %** = todo corregido al 100 % (robot puro). |
-| **MIX** | Mezcla entre voz original (0 %) y corregida (100 %). |
+| **MIX** | Perilla grande: **0 % = ORIGINAL** (tu voz sin tocar), **100 % = AFINADA**, en medio = **MEZCLA**. Doble clic = 100 %. |
+| **Piano** (abajo) | Teclado animado de 3 octavas: notas **en la escala** (color), **fuera** de la escala (gris con raya), **tónica** (acento), la **nota afinada** se ilumina y la flecha ▼ sigue **tu voz** en tiempo real. Se desplaza solo hacia la zona donde cantas. |
 | **TUNE** | Enciende / apaga la corrección (automatizable). |
 | **Temas** | **Blush**, **Midnight**, **Aurora** o **Copper** (compartido con Eazy Keys). |
 

@@ -127,6 +127,89 @@ void ThemeSelector::mouseMove (const MouseEvent& e)
 void ThemeSelector::mouseExit (const MouseEvent&) { hover = -1; repaint(); }
 
 //==============================================================================
+MixKnob::MixKnob()
+{
+    setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    setRotaryParameters (MathConstants<float>::pi * 1.25f, MathConstants<float>::pi * 2.75f, true);
+    setMouseCursor (MouseCursor::UpDownLeftRightResizeCursor);
+    setDoubleClickReturnValue (true, 100.0);
+    setTooltip (CharPointer_UTF8 ("MIX: 0 % = solo tu voz ORIGINAL, 100 % = voz AFINADA. Arrastra arriba/abajo; doble clic = 100 %."));
+}
+
+void MixKnob::paint (Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    const float size = jmin (bounds.getWidth(), bounds.getHeight());
+    const auto c = bounds.getCentre();
+    const float radius = size * 0.5f - 6.0f;
+    const float thick = size * 0.11f;
+    const auto& rp = getRotaryParameters();
+    const float a0 = rp.startAngleRadians, a1 = rp.endAngleRadians;
+    const float prop = (float) valueToProportionOfLength (getValue());
+    const float aV = a0 + (a1 - a0) * prop;
+
+    // Halo de color según la mezcla
+    const auto mixCol = theme().pink.interpolatedWith (theme().cyan, prop);
+    radialGlow (g, c, radius * 1.25f, mixCol.withAlpha (hover ? 0.32f : 0.2f));
+
+    // Pista de fondo
+    Path track;
+    track.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, a1, true);
+    g.setColour (theme().track.withAlpha (0.9f));
+    g.strokePath (track, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::rounded));
+
+    // Arco de valor con degradado ORIGINAL (rosa) -> AFINADA (acento)
+    if (prop > 0.001f)
+    {
+        Path arc;
+        arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, aV, true);
+        ColourGradient grad (theme().pink, c.x - radius, c.y + radius, theme().cyan, c.x + radius, c.y + radius, false);
+        grad.addColour (0.5, theme().pink.interpolatedWith (theme().cyan, 0.5f));
+        g.setGradientFill (grad);
+        g.strokePath (arc, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+
+    // Marcas cada 25 %
+    for (int i = 0; i <= 4; ++i)
+    {
+        const float a = a0 + (a1 - a0) * (float) i / 4.0f;
+        const auto p1 = c.getPointOnCircumference (radius + thick * 0.5f + 3.0f, a);
+        const auto p2 = c.getPointOnCircumference (radius + thick * 0.5f + 6.0f, a);
+        g.setColour (theme().textMid.withAlpha (0.6f));
+        g.drawLine ({ p1, p2 }, 1.2f);
+    }
+
+    // Disco central
+    const float inner = radius - thick * 0.5f - 5.0f;
+    auto disc = Rectangle<float> (inner * 2.0f, inner * 2.0f).withCentre (c);
+    Path discPath;
+    discPath.addEllipse (disc);
+    DropShadow (Colours::black.withAlpha (0.35f), 10, { 0, 3 }).drawForPath (g, discPath);
+    g.setGradientFill (ColourGradient (theme().knobTop, c.x, disc.getY(), theme().knobBottom, c.x, disc.getBottom(), false));
+    g.fillEllipse (disc);
+    g.setColour (Colours::white.withAlpha (0.08f));
+    g.drawEllipse (disc.reduced (0.5f), 1.0f);
+
+    // Punto indicador sobre el arco
+    const auto knobPos = c.getPointOnCircumference (radius, aV);
+    g.setColour (Colours::white);
+    g.fillEllipse (Rectangle<float> (thick * 0.95f, thick * 0.95f).withCentre (knobPos));
+    g.setColour (mixCol);
+    g.fillEllipse (Rectangle<float> (thick * 0.45f, thick * 0.45f).withCentre (knobPos));
+
+    // Texto central: porcentaje y estado
+    const int pct = roundToInt (getValue());
+    const String state = pct <= 0 ? "ORIGINAL" : pct >= 100 ? "AFINADA" : "MEZCLA";
+    g.setColour (Colours::white);
+    g.setFont (EazyLookAndFeel::font (inner * 0.56f, true));
+    g.drawText (String (pct) + "%", Rectangle<float> (disc.getX(), c.y - inner * 0.5f, disc.getWidth(), inner * 0.62f), Justification::centred, false);
+    g.setColour (mixCol.brighter (0.4f));
+    g.setFont (EazyLookAndFeel::font (jmax (7.5f, inner * 0.25f), true, 0.1f));
+    g.drawText (state, Rectangle<float> (disc.getX(), c.y + inner * 0.16f, disc.getWidth(), inner * 0.32f), Justification::centred, false);
+}
+
+//==============================================================================
 EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
     : processor (p),
       retuneAttachment (p.apvts, "retune", retuneKnob),
@@ -141,7 +224,6 @@ EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
     setupKnob (retuneKnob, 0, "RETUNE SPEED: how fast the voice is pulled to the note. 0 ms = robotic hard-tune, 20-60 ms = natural, 100+ ms = subtle.");
     setupKnob (humanizeKnob, 1, "HUMANIZE: keeps long notes natural (vibrato and expression) while short notes are still corrected. 0 % = everything fully tuned.");
     humanizeKnob.onValueChange = [this] { repaint(); };
-    setupKnob (mixKnob, 0, "MIX: blend between the original (0 %) and the corrected voice (100 %).");
     retuneKnob.onValueChange = [this] { repaint(); };
     mixKnob.onValueChange = [this] { repaint(); };
 
@@ -193,10 +275,10 @@ EazyTunePanel::~EazyTunePanel()
 void EazyTunePanel::resized()
 {
     const float kY = tuneC.getY() + 40.0f;
-    const float col = tuneC.getWidth() / 3.0f;
-    retuneKnob.setBounds   (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + col * 0.5f, kY + 30.0f }).toNearestInt());
-    humanizeKnob.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + col * 1.5f, kY + 30.0f }).toNearestInt());
-    mixKnob.setBounds      (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + col * 2.5f, kY + 30.0f }).toNearestInt());
+    const float col = 96.0f;   // RETUNE y HUMANIZE; MIX ocupa el resto, más grande
+    retuneKnob.setBounds   (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + 12.0f + col * 0.5f, kY + 30.0f }).toNearestInt());
+    humanizeKnob.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + 12.0f + col * 1.5f, kY + 30.0f }).toNearestInt());
+    mixKnob.setBounds      (Rectangle<float> (94.0f, 94.0f).withCentre ({ tuneC.getRight() - 53.0f, tuneC.getY() + 76.0f }).toNearestInt());
 
     auto presetRow = Rectangle<float> (side.getX() + 12.0f, 232.0f, side.getWidth() - 24.0f, 28.0f);
     prevPreset.setBounds (presetRow.removeFromLeft (26.0f).toNearestInt());
@@ -215,7 +297,7 @@ void EazyTunePanel::resized()
     linkButton.setBounds (Rectangle<float> (sourceBar.getRight() - 84.0f, sourceBar.getY() + 4.0f, 80.0f, sourceBar.getHeight() - 8.0f).toNearestInt());
 
     activeButton.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ side.getCentreX(), 140.0f }).toNearestInt());
-    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 352.0f }).toNearestInt());
+    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 392.0f }).toNearestInt());
 }
 
 void EazyTunePanel::updateButtons()
@@ -255,6 +337,26 @@ void EazyTunePanel::timerCallback()
     if (shownTarget > 0)
         graphCentre += (shownTarget - graphCentre) * 0.08f;
 
+    // Animación del piano
+    const auto mask = EazyTuneProcessor::scaleMask (keyState.tonic, keyState.scale);
+    for (size_t i = 0; i < 12; ++i)
+    {
+        scaleLevel[i] += ((mask[i] ? 1.0f : 0.0f) - scaleLevel[i]) * 0.18f;
+        const bool isTonic = keyState.scale != 2 && (int) i == keyState.tonic;
+        tonicLevel[i] += ((isTonic ? 1.0f : 0.0f) - tonicLevel[i]) * 0.18f;
+    }
+    for (auto& k : keyGlow) k *= 0.86f;
+    if (shownTarget >= 0 && meter.inputMidi >= 0)
+    {
+        const int t = jlimit (0, 127, roundToInt (shownTarget));
+        keyGlow[(size_t) t] = 1.0f;
+        // Desplaza el teclado (3 octavas) para que la voz quede dentro
+        float wantStart = pianoStart;
+        if (shownTarget < pianoStart + 4.0f || shownTarget > pianoStart + 32.0f)
+            wantStart = 12.0f * std::floor ((shownTarget - 12.0f) / 12.0f);
+        pianoStart += (jlimit (24.0f, 72.0f, wantStart) - pianoStart) * 0.12f;
+    }
+
     ++frame;
     updateButtons();
     repaint();
@@ -275,6 +377,7 @@ void EazyTunePanel::paint (Graphics& g)
     drawSourceBar (g, sourceBar);
     drawKeyCard (g, keyC);
     drawTuneCard (g, tuneC);
+    drawPiano (g, pianoC);
     drawSidePanel (g, side);
 }
 
@@ -512,6 +615,7 @@ void EazyTunePanel::drawMiniKeyboard (Graphics& g, Rectangle<float> r)
 
 void EazyTunePanel::drawTuneCard (Graphics& g, Rectangle<float> r)
 {
+    const float col2 = 96.0f;
     EazyLookAndFeel::drawCard (g, r, "TUNE");
     const float labelY = r.getY() + 106.0f;
     auto knob = [&] (Slider& s, const String& name)
@@ -522,7 +626,17 @@ void EazyTunePanel::drawTuneCard (Graphics& g, Rectangle<float> r)
     };
     knob (retuneKnob, "RETUNE");
     knob (humanizeKnob, "HUMANIZE");
-    knob (mixKnob, "MIX");
+
+    // MIX: extremos ORIGINAL / AFINADA bajo los finales del arco y etiqueta
+    const auto mb = mixKnob.getBounds().toFloat();
+    const auto small = EazyLookAndFeel::font (7.5f, true, 0.06f);
+    drawText (g, "ORIGINAL", { mb.getX() - 8.0f, mb.getBottom() - 2.0f, 48.0f, 10.0f }, theme().pink, small);
+    drawText (g, "AFINADA",  { mb.getRight() - 40.0f, mb.getBottom() - 2.0f, 48.0f, 10.0f }, theme().cyan, small);
+    drawText (g, "MIX", { mb.getCentreX() - 46.0f, labelY + 26.0f, 92.0f, 14.0f }, theme().textDark, EazyLookAndFeel::font (10.0f, true, 0.12f));
+
+    // Separador entre las perillas de corrección y la de mezcla
+    g.setColour (theme().textMid.withAlpha (0.18f));
+    g.drawVerticalLine ((int) (r.getX() + 12.0f + col2 * 2.0f + 2.0f), r.getY() + 44.0f, r.getBottom() - 16.0f);
 }
 
 void EazyTunePanel::showPresetMenu()
@@ -535,6 +649,139 @@ void EazyTunePanel::showPresetMenu()
                       true, i == processor.getPresetIndex());
     menu.showMenuAsync (PopupMenu::Options().withTargetComponent (presetButton),
                         [this] (int result) { if (result > 0) { processor.applyPreset (result - 1); repaint(); } });
+}
+
+void EazyTunePanel::drawPiano (Graphics& g, Rectangle<float> r)
+{
+    EazyLookAndFeel::drawCard (g, r, {});
+
+    auto area = r.reduced (12.0f, 8.0f);
+    auto legend = area.removeFromBottom (14.0f);
+    auto markerZone = area.removeFromTop (9.0f);
+    auto keys = area.reduced (0.0f, 1.0f);
+
+    static const int whiteOf[12] = { 0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6 };
+    const int octaves = 3;
+    const float whiteW = keys.getWidth() / (7.0f * (float) octaves);
+    const bool flats = prefersFlats (keyState.tonic, keyState.scale);
+
+    // Desplazamiento animado en notas blancas
+    const float startOct = pianoStart / 12.0f;
+    const int firstOct = (int) std::floor (startOct);
+    const float scrollPx = (startOct - (float) firstOct) * 7.0f * whiteW;
+
+    auto keyX = [&] (int midi) -> float
+    {
+        const int oct = (int) std::floor ((float) midi / 12.0f) - firstOct;
+        const int pc = ((midi % 12) + 12) % 12;
+        const float w = whiteOf[pc] >= 0 ? (float) whiteOf[pc] : (float) whiteOf[pc - 1] + 0.71f;
+        return keys.getX() + ((float) oct * 7.0f + w) * whiteW - scrollPx;
+    };
+
+    g.saveState();
+    g.reduceClipRegion (keys.expanded (0.0f, 10.0f).withTop (markerZone.getY()).toNearestInt());
+
+    const auto accent = theme().cyan;
+    const auto offWhite = theme().keyWhite.interpolatedWith (Colours::grey, 0.55f);
+    for (int pass = 0; pass < 2; ++pass)   // 0 = blancas, 1 = negras
+    {
+        for (int midi = firstOct * 12; midi < (firstOct + octaves + 1) * 12; ++midi)
+        {
+            const int pc = midi % 12;
+            const bool black = whiteOf[pc] < 0;
+            if (black != (pass == 1)) continue;
+
+            const float x = keyX (midi);
+            auto k = black ? Rectangle<float> (x, keys.getY(), whiteW * 0.58f, keys.getHeight() * 0.6f)
+                           : Rectangle<float> (x, keys.getY(), whiteW, keys.getHeight()).reduced (0.6f, 0.0f);
+            const float inS = scaleLevel[(size_t) pc], ton = tonicLevel[(size_t) pc];
+            const float glow = keyGlow[(size_t) jlimit (0, 127, midi)];
+            if (glow > 0.05f) k = k.translated (0.0f, 1.5f * glow);   // tecla "pulsada"
+
+            Colour col = black ? theme().keyBlack.interpolatedWith (theme().keyScaleBlack, inS)
+                               : offWhite.interpolatedWith (theme().keyScaleWhite, inS);
+            col = col.interpolatedWith (theme().pink, ton * 0.85f);
+            col = col.interpolatedWith (accent, glow * 0.9f);
+            g.setColour (col);
+            g.fillRoundedRectangle (k, black ? 2.5f : 3.0f);
+
+            if (! black)
+            {
+                g.setColour (Colours::black.withAlpha (0.12f));
+                g.drawRoundedRectangle (k, 3.0f, 0.8f);
+            }
+            else if (inS < 0.5f)
+            {
+                g.setColour (Colours::black.withAlpha (0.25f));
+                g.fillRoundedRectangle (k, 2.5f);
+            }
+
+            // Fuera de la escala: pequeña raya; en la escala: nombre de la nota
+            const auto labelArea = Rectangle<float> (k.getX(), k.getBottom() - 15.0f, k.getWidth(), 12.0f);
+            if (inS > 0.5f)
+            {
+                if (! black)
+                    drawText (g, noteName (pc, flats) + (pc == 0 ? String (midi / 12 - 1) : String()), labelArea,
+                              (glow > 0.3f || ton > 0.5f ? Colours::white : Colours::black).withAlpha (glow > 0.3f || ton > 0.5f ? 0.9f : 0.55f),
+                              EazyLookAndFeel::font (8.0f, ton > 0.5f));
+            }
+            else
+            {
+                g.setColour ((black ? Colours::white : Colours::black).withAlpha (0.25f * (1.0f - inS)));
+                g.fillRect (Rectangle<float> (k.getWidth() * 0.4f, 1.5f).withCentre ({ k.getCentreX(), k.getBottom() - 8.0f }));
+            }
+
+            if (glow > 0.05f)
+            {
+                g.setColour (accent.withAlpha (0.45f * glow));
+                g.drawRoundedRectangle (k.expanded (1.0f), 3.0f, 2.0f);
+            }
+        }
+    }
+
+    // Marcador de la voz original (rosa), se desliza de forma continua
+    if (shownIn >= 0)
+    {
+        const int n = (int) std::floor (shownIn);
+        const float frac = shownIn - (float) n;
+        auto centreOf = [&] (int m)
+        {
+            const int pc = ((m % 12) + 12) % 12;
+            return keyX (m) + (whiteOf[pc] < 0 ? whiteW * 0.29f : whiteW * 0.5f);
+        };
+        const float x = centreOf (n) + (centreOf (n + 1) - centreOf (n)) * frac;
+        Path tri;
+        tri.addTriangle (x - 5.0f, markerZone.getY(), x + 5.0f, markerZone.getY(), x, markerZone.getBottom());
+        g.setColour (theme().pink);
+        g.fillPath (tri);
+    }
+    g.restoreState();
+
+    // Leyenda
+    const auto lf = EazyLookAndFeel::font (8.5f, true, 0.08f);
+    auto item = [&] (Colour c, const String& text, float w)
+    {
+        auto it = legend.removeFromLeft (w);
+        g.setColour (c);
+        g.fillRoundedRectangle (it.removeFromLeft (10.0f).withSizeKeepingCentre (10.0f, 7.0f), 2.0f);
+        it.removeFromLeft (5.0f);
+        drawText (g, text, it, theme().textMid, lf, Justification::centredLeft);
+    };
+    item (theme().keyScaleWhite.darker (0.1f), "EN LA ESCALA", 92.0f);
+    item (offWhite, "FUERA", 60.0f);
+    item (theme().pink, CharPointer_UTF8 ("T\xc3\x93NICA"), 70.0f);
+    item (accent, "NOTA AFINADA", 92.0f);
+    {
+        auto it = legend.removeFromLeft (80.0f);
+        auto tr = it.removeFromLeft (10.0f).withSizeKeepingCentre (10.0f, 8.0f);
+        Path tri;
+        tri.addTriangle (tr.getX(), tr.getY(), tr.getRight(), tr.getY(), tr.getCentreX(), tr.getBottom());
+        g.setColour (theme().pink);
+        g.fillPath (tri);
+        it.removeFromLeft (5.0f);
+        drawText (g, "TU VOZ", it, theme().textMid, lf, Justification::centredLeft);
+    }
+    drawText (g, keyName (keyState.tonic, keyState.scale), legend, theme().textDark, EazyLookAndFeel::font (9.0f, true, 0.06f), Justification::centredRight);
 }
 
 void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
@@ -563,11 +810,11 @@ void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
     g.setFont (EazyLookAndFeel::font (9.5f));
     g.drawFittedText (desc, Rectangle<float> (r.getX() + 14.0f, 266.0f, r.getWidth() - 28.0f, 40.0f).toNearestInt(), Justification::centredTop, 3, 1.0f);
 
-    drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), 384.0f, r.getWidth(), 12.0f },
+    drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), 462.0f, r.getWidth(), 12.0f },
               theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
 
-    drawText (g, "EAZY AUDIO", { r.getX(), 402.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.6f), EazyLookAndFeel::font (10.0f, true, 0.3f));
-    drawText (g, "v" JucePlugin_VersionString, { r.getX(), 416.0f, r.getWidth(), 12.0f }, theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
+    drawText (g, "EAZY AUDIO", { r.getX(), 484.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.6f), EazyLookAndFeel::font (10.0f, true, 0.3f));
+    drawText (g, "v" JucePlugin_VersionString, { r.getX(), 498.0f, r.getWidth(), 12.0f }, theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
 }
 
 //==============================================================================
