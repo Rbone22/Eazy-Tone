@@ -57,6 +57,7 @@ private:
     void drawKeyCard (juce::Graphics&, juce::Rectangle<float>);
     void drawTuneCard (juce::Graphics&, juce::Rectangle<float>);
     void showPresetMenu();
+    void showVoiceMenu();
     void drawSidePanel (juce::Graphics&, juce::Rectangle<float>);
     void drawMiniKeyboard (juce::Graphics&, juce::Rectangle<float>);
     void drawPiano (juce::Graphics&, juce::Rectangle<float>);
@@ -70,7 +71,8 @@ private:
     MixKnob mixKnob;
     juce::ToggleButton activeButton;
     juce::TextButton prevKey { "<" }, nextKey { ">" }, majorButton { "MAJOR" }, minorButton { "MINOR" }, chromButton { "CHROM" };
-    juce::TextButton linkButton { "LINK A" }, prevPreset { "<" }, nextPreset { ">" }, presetButton { "PRESET" };
+    juce::TextButton linkButton { "LINK A" }, prevPreset { "<" }, nextPreset { ">" }, presetButton { "PRESET" },
+                     prevVoice { "<" }, nextVoice { ">" }, voiceButton { "Alto/Tenor" };
     ThemeSelector themeSelector;
 
     juce::AudioProcessorValueTreeState::SliderAttachment retuneAttachment, humanizeAttachment, mixAttachment;

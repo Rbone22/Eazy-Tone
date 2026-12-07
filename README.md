@@ -29,7 +29,8 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 | **KEY** | Tónica y escala (Mayor, Menor o **CHROM** = cromática, todas las notas). Teclado con las notas permitidas. Se bloquea mientras está LINKED. |
 | **PRESET** | Estilos de voz listos para usar (ver abajo). `*` = has cambiado algún control del preset. |
 | **RETUNE** | Velocidad de corrección: **0 ms** = efecto robot / hard-tune, **10–30 ms** = moderno, **40–100 ms** = natural, **>100 ms** = sutil. |
-| **HUMANIZE** | En notas largas suaviza la corrección para conservar el vibrato y la expresión; las notas cortas se siguen afinando con RETUNE. **0 %** = todo corregido al 100 % (robot puro). |
+| **HUMANIZE** | En notas largas conserva tu vibrato y expresión pero deja el **centro de la nota exactamente afinado**; las notas cortas se afinan con RETUNE. **0 %** = todo corregido al 100 % (robot puro). |
+| **VOICE** | Tipo de voz, como en Auto-Tune: **Soprano** (150–1200 Hz, voces agudas, latencia 22 ms), **Alto/Tenor** (85–900 Hz, la mayoría, 35 ms), **Low Male** (60–500 Hz, voces graves, 47 ms), **Instrument** (58–1200 Hz). Elegir bien el rango evita saltos de octava y mejora la precisión. |
 | **MIX** | Perilla grande: **0 % = ORIGINAL** (tu voz sin tocar), **100 % = AFINADA**, en medio = **MEZCLA**. Doble clic = 100 %. |
 | **Piano** (abajo) | Teclado animado de 3 octavas: notas **en la escala** (color), **fuera** de la escala (gris con raya), **tónica** (acento), la **nota afinada** se ilumina y la flecha ▼ sigue **tu voz** en tiempo real. Se desplaza solo hacia la zona donde cantas. |
 | **TUNE** | Enciende / apaga la corrección (automatizable). |
@@ -39,13 +40,13 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 
 | Preset | RETUNE | HUMANIZE | MIX | Sonido |
 |---|---|---|---|---|
-| **Natural** | 50 ms | 60 % | 100 % | Corrección transparente (baladas, directo) |
-| **Pop Vocal** | 20 ms | 35 % | 100 % | Pop moderno, afinado y pulido |
+| **Natural** | 35 ms | 45 % | 100 % | Corrección transparente (baladas, directo) |
+| **Pop Vocal** | 10 ms | 20 % | 100 % | Pop moderno, afinado y pulido (por defecto) |
 | **Hard Tune** | 0 ms | 0 % | 100 % | Efecto robot clásico del R&B / hip-hop de los 2000 |
-| **Melodic Trap** | 5 ms | 15 % | 100 % | Rápido y "cristalino" para rap melódico / trap |
-| **R&B Smooth** | 30 ms | 55 % | 100 % | Melismas limpios: rápido en notas cortas, natural en las largas |
+| **Melodic Trap** | 3 ms | 10 % | 100 % | Rápido y "cristalino" para rap melódico / trap |
+| **R&B Smooth** | 15 ms | 40 % | 100 % | Melismas limpios: rápido en notas cortas, natural en las largas |
 | **Robot Blend** | 0 ms | 0 % | 60 % | Robot mezclado con la voz original (efecto doblado) |
-| **Subtle Fix** | 120 ms | 80 % | 100 % | Casi imperceptible, solo corrige notas desafinadas |
+| **Subtle Fix** | 80 ms | 60 % | 100 % | Casi imperceptible, solo corrige notas desafinadas |
 
 Elige el preset con **< >** o haciendo clic en el nombre. También aparecen como *programas* en el menú de presets de tu DAW. Para el efecto robot más marcado usa **Hard Tune** y la escala correcta (con LINK es automático).
 

@@ -257,7 +257,19 @@ EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
     nextPreset.setTooltip ("Next preset");
     presetButton.setTooltip ("Voice style presets");
 
-    for (auto* c : std::initializer_list<Component*> { &retuneKnob, &humanizeKnob, &mixKnob, &activeButton, &prevPreset, &nextPreset, &presetButton, &prevKey, &nextKey,
+    auto stepVoice = [this, &s] (int delta)
+    {
+        setParam (s, "voice", (float) (((int) s.getRawParameterValue ("voice")->load() + delta + 4) % 4));
+        repaint();
+    };
+    prevVoice.onClick = [stepVoice] { stepVoice (-1); };
+    nextVoice.onClick = [stepVoice] { stepVoice (1); };
+    voiceButton.onClick = [this] { showVoiceMenu(); };
+    voiceButton.getProperties().set ("dark", true);
+    voiceButton.setTooltip (CharPointer_UTF8 ("TIPO DE VOZ: elige el rango de tu voz para que la detección sea más precisa.\n"
+                                              "Soprano = voces agudas (menos latencia), Alto/Tenor = la mayoría, Low Male = voces graves, Instrument = instrumentos."));
+
+    for (auto* c : std::initializer_list<Component*> { &retuneKnob, &humanizeKnob, &mixKnob, &activeButton, &prevPreset, &nextPreset, &presetButton, &prevVoice, &nextVoice, &voiceButton, &prevKey, &nextKey,
                                                        &majorButton, &minorButton, &chromButton, &linkButton, &themeSelector })
         addAndMakeVisible (c);
 
@@ -285,6 +297,11 @@ void EazyTunePanel::resized()
     nextPreset.setBounds (presetRow.removeFromRight (26.0f).toNearestInt());
     presetButton.setBounds (presetRow.reduced (4.0f, 0.0f).toNearestInt());
 
+    auto voiceRow = Rectangle<float> (side.getX() + 12.0f, 334.0f, side.getWidth() - 24.0f, 28.0f);
+    prevVoice.setBounds (voiceRow.removeFromLeft (26.0f).toNearestInt());
+    nextVoice.setBounds (voiceRow.removeFromRight (26.0f).toNearestInt());
+    voiceButton.setBounds (voiceRow.reduced (4.0f, 0.0f).toNearestInt());
+
     prevKey.setBounds (Rectangle<float> (keyC.getX() + 14.0f, keyC.getY() + 36.0f, 30.0f, 26.0f).toNearestInt());
     nextKey.setBounds (Rectangle<float> (keyC.getRight() - 44.0f, keyC.getY() + 36.0f, 30.0f, 26.0f).toNearestInt());
 
@@ -297,7 +314,7 @@ void EazyTunePanel::resized()
     linkButton.setBounds (Rectangle<float> (sourceBar.getRight() - 84.0f, sourceBar.getY() + 4.0f, 80.0f, sourceBar.getHeight() - 8.0f).toNearestInt());
 
     activeButton.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ side.getCentreX(), 140.0f }).toNearestInt());
-    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 392.0f }).toNearestInt());
+    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 418.0f }).toNearestInt());
 }
 
 void EazyTunePanel::updateButtons()
@@ -318,6 +335,11 @@ void EazyTunePanel::updateButtons()
     if (processor.isPresetModified()) presetName += " *";
     if (presetButton.getButtonText() != presetName)
         presetButton.setButtonText (presetName);
+
+    static const char* voiceNames[] = { "Soprano", "Alto/Tenor", "Low Male", "Instrument" };
+    const String vName = voiceNames[jlimit (0, 3, (int) processor.apvts.getRawParameterValue ("voice")->load())];
+    if (voiceButton.getButtonText() != vName)
+        voiceButton.setButtonText (vName);
 }
 
 void EazyTunePanel::timerCallback()
@@ -639,6 +661,18 @@ void EazyTunePanel::drawTuneCard (Graphics& g, Rectangle<float> r)
     g.drawVerticalLine ((int) (r.getX() + 12.0f + col2 * 2.0f + 2.0f), r.getY() + 44.0f, r.getBottom() - 16.0f);
 }
 
+void EazyTunePanel::showVoiceMenu()
+{
+    PopupMenu menu;
+    menu.setLookAndFeel (&lnf);
+    static const char* items[] = { "Soprano   -   150-1200 Hz", "Alto/Tenor   -   85-900 Hz", "Low Male   -   60-500 Hz", "Instrument   -   58-1200 Hz" };
+    const int cur = (int) processor.apvts.getRawParameterValue ("voice")->load();
+    for (int i = 0; i < 4; ++i)
+        menu.addItem (i + 1, items[i], true, i == cur);
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (voiceButton),
+                        [this] (int result) { if (result > 0) { setParam (processor.apvts, "voice", (float) (result - 1)); repaint(); } });
+}
+
 void EazyTunePanel::showPresetMenu()
 {
     PopupMenu menu;
@@ -808,7 +842,9 @@ void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
     const String desc = pi >= 0 ? String (EazyTuneProcessor::getPresets()[(size_t) pi].description) : String ("Your own settings");
     g.setColour (theme().sideText.withAlpha (0.5f));
     g.setFont (EazyLookAndFeel::font (9.5f));
-    g.drawFittedText (desc, Rectangle<float> (r.getX() + 14.0f, 266.0f, r.getWidth() - 28.0f, 40.0f).toNearestInt(), Justification::centredTop, 3, 1.0f);
+    g.drawFittedText (desc, Rectangle<float> (r.getX() + 14.0f, 264.0f, r.getWidth() - 28.0f, 36.0f).toNearestInt(), Justification::centredTop, 3, 1.0f);
+
+    drawText (g, "VOICE", { r.getX(), 314.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.85f), EazyLookAndFeel::font (10.5f, true, 0.2f));
 
     drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), 462.0f, r.getWidth(), 12.0f },
               theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));

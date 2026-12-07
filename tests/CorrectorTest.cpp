@@ -48,9 +48,10 @@ static float measureMidi (const std::vector<float>& x, double sr, int start, int
     return vals[vals.size() / 2];
 }
 
-static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f)
+static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f, int voiceType = 1)
 {
     PitchCorrector pc;
+    pc.setVoiceType (voiceType);
     pc.prepare (sr, 1);
     pc.setScale (scale);
     pc.setRetuneMs (retuneMs);
@@ -127,6 +128,45 @@ int main()
         std::printf ("%s chromatic: out %.2f (target 57)\n", okC ? "ok  " : "FAIL", m);
     }
 
+    // Voz aguda (soprano): C5 +35c, E5 +30c, A5 +40c, con vibrato -> error y estabilidad
+    for (double sr : { 44100.0, 48000.0 })
+    {
+        const auto voice = makeVoice (sr, { { 1.5, 72.35 }, { 1.5, 76.30 }, { 1.5, 81.40 } }, { 72.35, 76.30, 81.40 }, 10.0);
+        int latency = 0;
+        const auto out = run (voice, sr, cMajor, 0.0f, latency, 0.0f, 0); // Soprano
+        const int seg = (int) (1.5 * sr);
+        const double expected[3] = { 72.0, 76.0, 81.0 };
+        for (int s = 0; s < 3; ++s)
+        {
+            const float outM = measureMidi (out, sr, s * seg + seg / 4, seg / 2);
+            const float spread = pitchSpreadCents (out, sr, s * seg + seg / 4, seg / 2);
+            const float err = (outM - (float) expected[s]) * 100.0f;
+            const bool ok = std::abs (err) < 6.0f && spread < 6.0f;
+            failures += ok ? 0 : 1;
+            std::printf ("%s soprano sr %6.0f: out %6.2f (target %.0f, error %+5.1f c, wobble %.1f c)  latency %.1f ms\n",
+                         ok ? "ok  " : "FAIL", sr, outM, expected[s], err, spread, latency * 1000.0 / sr);
+        }
+    }
+
+    // Voz grave (Low Male): E2 +30c, G2 +40c, A2 +35c  (82-110 Hz)
+    for (double sr : { 44100.0, 48000.0 })
+    {
+        const auto voice = makeVoice (sr, { { 1.5, 40.30 }, { 1.5, 43.40 }, { 1.5, 45.35 } }, { 40.30, 43.40, 45.35 }, 10.0);
+        int latency = 0;
+        const auto out = run (voice, sr, cMajor, 0.0f, latency, 0.0f, 2);
+        const int seg = (int) (1.5 * sr);
+        const double expected[3] = { 40.0, 43.0, 45.0 };
+        for (int s = 0; s < 3; ++s)
+        {
+            const float outM = measureMidi (out, sr, s * seg + seg / 4, seg / 2);
+            const float err = (outM - (float) expected[s]) * 100.0f;
+            const bool ok = std::abs (err) < 8.0f;
+            failures += ok ? 0 : 1;
+            std::printf ("%s low male sr %6.0f: out %6.2f (target %.0f, error %+5.1f c)  latency %.1f ms\n",
+                         ok ? "ok  " : "FAIL", sr, outM, expected[s], err, latency * 1000.0 / sr);
+        }
+    }
+
     // Sin escala (todo false): no corrige
     {
         const double sr = 44100.0;
@@ -145,7 +185,7 @@ int main()
         const double sr = 44100.0;
         std::array<bool, 12> cMaj {};
         for (int n : { 0, 2, 4, 5, 7, 9, 11 }) cMaj[(size_t) n] = true;
-        const auto voice = makeVoice (sr, { { 2.5, 57.0 } }, { 57.0 }, 40.0);
+        const auto voice = makeVoice (sr, { { 2.5, 57.25 } }, { 57.25 }, 40.0);  // A3 +25c con vibrato fuerte
         int latency = 0;
         const auto hard = run (voice, sr, cMaj, 0.0f, latency, 0.0f);
         const auto human = run (voice, sr, cMaj, 0.0f, latency, 1.0f);
@@ -153,10 +193,11 @@ int main()
         const float sIn = pitchSpreadCents (voice, sr, a, len);
         const float sHard = pitchSpreadCents (hard, sr, a, len);
         const float sHuman = pitchSpreadCents (human, sr, a, len);
-        const bool ok = sHard < 0.5f * sIn && sHuman > 0.6f * sIn;
+        const float centreHuman = (measureMidi (human, sr, a, len) - 57.0f) * 100.0f;
+        const bool ok = sHard < 0.5f * sIn && sHuman > 0.6f * sIn && std::abs (centreHuman) < 6.0f;
         failures += ok ? 0 : 1;
-        std::printf ("%s humanize long note vibrato: input %.1f c, hard-tune %.1f c, humanize %.1f c\n",
-                     ok ? "ok  " : "FAIL", sIn, sHard, sHuman);
+        std::printf ("%s humanize long note: vibrato input %.1f c, hard-tune %.1f c, humanize %.1f c; humanize note centre %+.1f c (input +25 c)\n",
+                     ok ? "ok  " : "FAIL", sIn, sHard, sHuman, centreHuman);
 
         // Notas cortas (0.3 s) desafinadas +40 c: con humanize 100 % se corrigen igual
         std::vector<std::pair<double, double>> segs;

@@ -28,6 +28,11 @@ public:
     void setRetuneMs (float ms) noexcept       { retuneMs = juce::jmax (0.0f, ms); }
     /** Humanize 0..1: en notas largas suaviza la corrección para conservar el vibrato
         y la expresión natural; las notas cortas se siguen corrigiendo con RETUNE. */
+    /** Tipo de voz: 0 Soprano, 1 Alto/Tenor, 2 Low Male, 3 Instrument. Ajusta el rango de detección
+        (evita errores de octava) y la ventana de análisis; cambia la latencia. Se aplica en process(). */
+    void setVoiceType (int type) noexcept      { pendingVoiceType = juce::jlimit (0, 3, type); }
+    int getVoiceType() const noexcept          { return voiceType; }
+    static juce::Range<float> voiceRangeHz (int type);
     void setHumanize (float amount) noexcept   { humanize = juce::jlimit (0.0f, 1.0f, amount); }
     void setMix (float m) noexcept             { mix = juce::jlimit (0.0f, 1.0f, m); }
     void setReferenceHz (float a4) noexcept    { referenceHz = juce::jlimit (400.0f, 480.0f, a4); }
@@ -50,6 +55,7 @@ public:
     static float detectPitch (const float* x, int n, double sampleRate, float minHz, float maxHz, float threshold = 0.15f);
 
 private:
+    void applyVoiceType (int type);
     void analysePitch();
     float periodAt (juce::int64 time) const;
     void placeGrain();
@@ -57,6 +63,8 @@ private:
 
     double sr = 44100.0;
     int numCh = 2;
+    int voiceType = 1;
+    std::atomic<int> pendingVoiceType { 1 };
     int window = 1024, hop = 128, maxPeriod = 512, minPeriod = 40, defaultPeriod = 220, latency = 1536;
 
     // Búferes circulares
@@ -78,15 +86,16 @@ private:
     // Marcas de análisis (posiciones separadas un periodo)
     static constexpr int markSize = 8192, markMask = markSize - 1;
     std::vector<juce::int64> markPos;
-    std::vector<int> markPeriod;
+    std::vector<float> markPeriod;
     juce::int64 marksWritten = 0, markSearch = 0;
-    juce::int64 nextAnalysisMark = 0;
+    double nextAnalysisMark = 0.0;
 
     double nextSynthMark = 0.0;
     float shift = 0.0f;                  // desplazamiento actual (semitonos, suavizado)
     int currentTarget = -1000;
     int heldTarget = -1000;
     juce::int64 noteStart = 0;
+    float centreMidi = 0.0f;
     float lastF0 = 0.0f;
     std::array<float, 3> recentF0 {};
 

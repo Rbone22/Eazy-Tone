@@ -11,34 +11,56 @@ void PitchCorrector::prepare (double sampleRate, int numChannels)
     sr = sampleRate > 0 ? sampleRate : 44100.0;
     numCh = juce::jlimit (1, 2, numChannels);
 
-    // Ventana de análisis ~23 ms; periodo máximo = media ventana (~86 Hz a 44.1 kHz)
-    window = sr <= 50000.0 ? 1024 : (sr <= 100000.0 ? 2048 : 4096);
-    hop = window / 8;
-    maxPeriod = window / 2;
-    minPeriod = juce::jmax (8, (int) (sr / 1200.0));
-    defaultPeriod = (int) (sr / 200.0);
-    latency = window / 2 + 2 * maxPeriod;
+    // Búferes de análisis dimensionados para el rango más grave (55 Hz); cada tipo de voz usa una parte
+    const int compare = juce::jmax (512, (int) std::lround (512.0 * sr / 48000.0));
+    const int maxWindow = (int) std::ceil (sr / 55.0) + compare + 2;
+    hop = sr <= 50000.0 ? 128 : (sr <= 100000.0 ? 256 : 512);
 
-    fftOrder = (int) std::log2 (window) + 1;
+    fftOrder = 1;
+    while ((1 << fftOrder) < 2 * maxWindow) ++fftOrder;
     fftSize = 1 << fftOrder;
     fft = std::make_unique<juce::dsp::FFT> (fftOrder);
 
-    frame.assign ((size_t) window, 0.0f);
+    frame.assign ((size_t) maxWindow, 0.0f);
     spec.assign ((size_t) fftSize * 2, 0.0f);
     spec2.assign ((size_t) fftSize * 2, 0.0f);
-    diff.assign ((size_t) maxPeriod + 2, 0.0f);
-    energy.assign ((size_t) window + 1, 0.0f);
+    diff.assign ((size_t) maxWindow + 2, 0.0f);
+    energy.assign ((size_t) maxWindow + 1, 0.0f);
 
     inMono.assign (bufSize, 0.0f);
     acc.assign (bufSize, 0.0f);
     for (auto& d : dry) d.assign (bufSize, 0.0f);
     track.assign (trackSize, 0.0f);
     markPos.assign (markSize, 0);
-    markPeriod.assign (markSize, defaultPeriod);
+    markPeriod.assign (markSize, (float) defaultPeriod);
 
     for (auto& h : histIn) h.store (-1.0f);
     for (auto& h : histOut) h.store (-1.0f);
 
+    applyVoiceType (pendingVoiceType.load());
+}
+
+juce::Range<float> PitchCorrector::voiceRangeHz (int type)
+{
+    switch (type)
+    {
+        case 0:  return { 150.0f, 1200.0f };  // Soprano
+        case 2:  return { 60.0f, 500.0f };    // Low Male
+        case 3:  return { 58.0f, 1200.0f };   // Instrument
+        default: return { 85.0f, 900.0f };    // Alto / Tenor
+    }
+}
+
+void PitchCorrector::applyVoiceType (int type)
+{
+    voiceType = type;
+    const auto range = voiceRangeHz (type);
+    const int compare = juce::jmax (512, (int) std::lround (512.0 * sr / 48000.0));
+    maxPeriod = (int) std::ceil (sr / range.getStart());
+    minPeriod = juce::jmax (8, (int) (sr / range.getEnd()));
+    window = maxPeriod + compare;
+    defaultPeriod = (int) (sr / std::sqrt (range.getStart() * range.getEnd()));
+    latency = window / 2 + 2 * maxPeriod;
     reset();
 }
 
@@ -51,7 +73,7 @@ void PitchCorrector::reset()
     now = 0;
     latestTrackIndex = -1;
     marksWritten = markSearch = 0;
-    nextAnalysisMark = 0;
+    nextAnalysisMark = 0.0;
     nextSynthMark = (double) maxPeriod;
     shift = 0.0f;
     lastHistIndex = -1;
@@ -243,28 +265,58 @@ void PitchCorrector::placeGrain()
 {
     const juce::int64 s = (juce::int64) std::llround (nextSynthMark);
 
-    // Marca de análisis más cercana a s
+    // Marca de análisis más cercana a s (las posiciones de marca están en 1/256 de muestra)
+    auto markTime = [this] (juce::int64 m) { return (double) markPos[(size_t) (m & markMask)] / 256.0; };
     while (markSearch + 1 < marksWritten
-           && std::abs (markPos[(size_t) ((markSearch + 1) & markMask)] - s) <= std::abs (markPos[(size_t) (markSearch & markMask)] - s))
+           && std::abs (markTime (markSearch + 1) - (double) s) <= std::abs (markTime (markSearch) - (double) s))
         ++markSearch;
 
-    juce::int64 a = s;
-    int P = defaultPeriod;
+    double aPos = (double) s;
+    float Pf = (float) defaultPeriod;
     if (markSearch < marksWritten && marksWritten > 0)
     {
-        a = markPos[(size_t) (markSearch & markMask)];
-        P = markPeriod[(size_t) (markSearch & markMask)];
+        aPos = markTime (markSearch);
+        Pf = markPeriod[(size_t) (markSearch & markMask)];
     }
+    const juce::int64 a = (juce::int64) std::floor (aPos);
+    const float aFrac = (float) (aPos - (double) a);
+    const int P = juce::jmax (2, (int) std::lround (Pf));
     const bool voiced = periodAt (a) > 0.0f;
+
+    float ratio = std::pow (2.0f, shift / 12.0f);
+    const double spacing = juce::jmax (4.0, (double) Pf / ratio);
+    const float dt = (float) (spacing / sr);
 
     // Desplazamiento objetivo
     float desired = 0.0f;
+    float effRetune = retuneMs;
     if (voiced && enabled)
     {
-        const float midi = hzToMidi ((float) (sr / P), referenceHz);
+        const float midi = hzToMidi ((float) (sr / Pf), referenceHz);
         const int target = chooseTarget (midi);
+
+        // Humanize: en notas sostenidas se corrige el CENTRO de la nota (media lenta) en lugar de cada
+        // instante, así el vibrato y la expresión se conservan pero la nota queda exactamente afinada.
+        float ramp = 0.0f;
+        if (target > -1000 && target != heldTarget)
+        {
+            heldTarget = target;
+            noteStart = s;
+            centreMidi = midi;
+        }
+        const float heldMs = (float) (s - noteStart) * 1000.0f / (float) sr;
+        // Al empezar la nota el centro sigue rápido a la voz (salida del glissando), luego se vuelve lento
+        centreMidi += (midi - centreMidi) * (1.0f - std::exp (-dt / (heldMs < 90.0f ? 0.02f : 0.12f)));
+        if (humanize > 0.0f && target > -1000)
+        {
+            ramp = juce::jlimit (0.0f, 1.0f, (heldMs - 90.0f) / 200.0f);
+            ramp = ramp * ramp * (3.0f - 2.0f * ramp) * humanize;
+            effRetune += 40.0f * ramp; // transición suave hacia el modo "centro"
+        }
+        const float measured = midi + (centreMidi - midi) * ramp;
+
         if (target > -1000)
-            desired = juce::jlimit (-6.0f, 6.0f, (float) target - midi);
+            desired = juce::jlimit (-6.0f, 6.0f, (float) target - measured);
         meterIn = midi;
         meterTarget = target > -1000 ? (float) target : midi;
     }
@@ -272,24 +324,9 @@ void PitchCorrector::placeGrain()
     {
         meterIn = -1.0f;
         meterTarget = -1.0f;
-        if (! voiced) currentTarget = -1000;
+        if (! voiced) { currentTarget = -1000; heldTarget = -1000; }
     }
 
-    float ratio = std::pow (2.0f, shift / 12.0f);
-    const double spacing = juce::jmax (4.0, (double) P / ratio);
-
-    const float dt = (float) (spacing / sr);
-    // Humanize: cuanto más se sostiene la nota, más lenta la corrección (hasta +humanize*400 ms)
-    float effRetune = retuneMs;
-    if (humanize > 0.0f && currentTarget > -1000)
-    {
-        if (currentTarget != heldTarget) { heldTarget = currentTarget; noteStart = s; }
-        const float heldMs = (float) (s - noteStart) * 1000.0f / (float) sr;
-        const float ramp = juce::jlimit (0.0f, 1.0f, (heldMs - 120.0f) / 250.0f);
-        effRetune += humanize * 400.0f * ramp * ramp * (3.0f - 2.0f * ramp);
-    }
-    else if (currentTarget <= -1000)
-        heldTarget = -1000;
     const float alpha = effRetune <= 0.5f ? 1.0f : 1.0f - std::exp (-dt * 1000.0f / effRetune);
     shift += (desired - shift) * alpha;
     ratio = std::pow (2.0f, shift / 12.0f);
@@ -312,16 +349,21 @@ void PitchCorrector::placeGrain()
     for (int k = -P; k < P; ++k)
     {
         const float w = 0.5f * (1.0f + std::cos (juce::MathConstants<float>::pi * (float) k / (float) P));
-        acc[(size_t) ((s + k) & bufMask)] += inMono[(size_t) ((a + k) & bufMask)] * w * gain;
+        // Lectura con interpolación lineal en la posición fraccional de la marca
+        const float x0 = inMono[(size_t) ((a + k) & bufMask)], x1 = inMono[(size_t) ((a + k + 1) & bufMask)];
+        acc[(size_t) ((s + k) & bufMask)] += (x0 + (x1 - x0) * aFrac) * w * gain;
     }
 
-    nextSynthMark += (double) P / ratio;
+    nextSynthMark += (double) Pf / ratio;
 }
 
 void PitchCorrector::process (float* const* channels, int numChannels, int numSamples)
 {
     if (fft == nullptr || numChannels <= 0)
         return;
+
+    if (pendingVoiceType.load() != voiceType)
+        applyVoiceType (pendingVoiceType.load());
 
     const int chans = juce::jmin (numChannels, 2);
     const float monoGain = 1.0f / (float) chans;
@@ -342,12 +384,13 @@ void PitchCorrector::process (float* const* channels, int numChannels, int numSa
             analysePitch();
 
         // Marcas de análisis hasta donde hay pista de tono
-        const juce::int64 trackLimit = (latestTrackIndex + 1) * hop;
+        const double trackLimit = (double) ((latestTrackIndex + 1) * hop);
         while (nextAnalysisMark < trackLimit)
         {
-            const float p = periodAt (nextAnalysisMark);
-            const int P = p > 0.0f ? juce::jlimit (minPeriod, maxPeriod, (int) std::lround (p)) : defaultPeriod;
-            markPos[(size_t) (marksWritten & markMask)] = nextAnalysisMark;
+            const float p = periodAt ((juce::int64) nextAnalysisMark);
+            // Periodo fraccional: con voces agudas (periodos cortos) redondear a muestras enteras desafina y hace temblar la nota
+            const float P = p > 0.0f ? juce::jlimit ((float) minPeriod, (float) maxPeriod, p) : (float) defaultPeriod;
+            markPos[(size_t) (marksWritten & markMask)] = (juce::int64) std::llround (nextAnalysisMark * 256.0); // posición en 1/256 de muestra
             markPeriod[(size_t) (marksWritten & markMask)] = P;
             ++marksWritten;
             nextAnalysisMark += P;

@@ -11,6 +11,7 @@ EazyTuneProcessor::EazyTuneProcessor()
     retuneParam = apvts.getRawParameterValue ("retune");
     mixParam    = apvts.getRawParameterValue ("mix");
     humanizeParam = apvts.getRawParameterValue ("humanize");
+    voiceParam  = apvts.getRawParameterValue ("voice");
     keyParam    = apvts.getRawParameterValue ("key");
     scaleParam  = apvts.getRawParameterValue ("scale");
     linkParam   = apvts.getRawParameterValue ("link");
@@ -32,7 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "retune", 1 }, "Retune Speed",
-        NormalisableRange<float> (0.0f, 400.0f, 1.0f, 0.4f), 20.0f,
+        NormalisableRange<float> (0.0f, 400.0f, 1.0f, 0.4f), 10.0f,
         AudioParameterFloatAttributes().withLabel ("ms")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " ms"; })));
 
@@ -44,9 +45,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "humanize", 1 }, "Humanize",
-        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 35.0f,
+        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 20.0f,
         AudioParameterFloatAttributes().withLabel ("%")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " %"; })));
+
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "voice", 1 }, "Voice Type",
+        StringArray { "Soprano", "Alto/Tenor", "Low Male", "Instrument" }, 1));
 
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "key", 1 }, "Key",
         StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
@@ -63,13 +67,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
 const std::vector<EazyTuneProcessor::Preset>& EazyTuneProcessor::getPresets()
 {
     static const std::vector<Preset> presets {
-        { "Natural",       "Transparent correction for ballads and live vocals",       50.0f, 60.0f, 100.0f },
-        { "Pop Vocal",     "Modern, tight and polished pop tuning",                    20.0f, 35.0f, 100.0f },
+        { "Natural",       "Transparent correction for ballads and live vocals",       35.0f, 45.0f, 100.0f },
+        { "Pop Vocal",     "Modern, tight and polished pop tuning",                    10.0f, 20.0f, 100.0f },
         { "Hard Tune",     "Classic robotic hard-tune effect (2000s R&B / hip-hop)",    0.0f,  0.0f, 100.0f },
-        { "Melodic Trap",  "Fast, glassy tuning for melodic rap and trap",              5.0f, 15.0f, 100.0f },
-        { "R&B Smooth",    "Smooth runs: fast on short notes, natural on long ones",   30.0f, 55.0f, 100.0f },
+        { "Melodic Trap",  "Fast, glassy tuning for melodic rap and trap",              3.0f, 10.0f, 100.0f },
+        { "R&B Smooth",    "Smooth runs: fast on short notes, natural on long ones",   15.0f, 40.0f, 100.0f },
         { "Robot Blend",   "Hard-tune mixed with the dry voice for a doubled effect",   0.0f,  0.0f,  60.0f },
-        { "Subtle Fix",    "Barely noticeable, only catches off notes",               120.0f, 80.0f, 100.0f },
+        { "Subtle Fix",    "Barely noticeable, only catches off notes",                80.0f, 60.0f, 100.0f },
     };
     return presets;
 }
@@ -174,6 +178,7 @@ void EazyTuneProcessor::timerCallback()
 
 void EazyTuneProcessor::prepareToPlay (double sampleRate, int)
 {
+    corrector.setVoiceType ((int) voiceParam->load());
     corrector.prepare (sampleRate, juce::jmax (1, getTotalNumInputChannels()));
     setLatencySamples (corrector.getLatencySamples());
 }
@@ -199,7 +204,12 @@ void EazyTuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     // Apagado: solo audio original retrasado (la latencia no cambia)
     corrector.setMix (active ? mixParam->load() / 100.0f : 0.0f);
 
+    corrector.setVoiceType ((int) voiceParam->load());
     corrector.process (buffer.getArrayOfWritePointers(), numIn, buffer.getNumSamples());
+
+    // El tipo de voz cambia la latencia: se informa al DAW para que la compense
+    if (corrector.getLatencySamples() != getLatencySamples())
+        setLatencySamples (corrector.getLatencySamples());
 }
 
 void EazyTuneProcessor::getStateInformation (juce::MemoryBlock& destData)

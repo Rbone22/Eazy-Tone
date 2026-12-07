@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
-project(EazyTune VERSION 1.1.0 LANGUAGES C CXX)
+project(EazyTune VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,12 @@ if(EAZYTUNE_BUILD_TESTS)
     target_include_directories(CorrectorTest PRIVATE Source)
     target_compile_definitions(CorrectorTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(CorrectorTest PRIVATE juce::juce_dsp juce::juce_recommended_config_flags)
+
+    juce_add_console_app(FileProbe PRODUCT_NAME "FileProbe")
+    target_sources(FileProbe PRIVATE tests/FileProbe.cpp Source/PitchCorrector.cpp)
+    target_include_directories(FileProbe PRIVATE Source)
+    target_compile_definitions(FileProbe PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(FileProbe PRIVATE juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
 
 option(EAZYTUNE_BUILD_SNAPSHOT "Build UI snapshot tool" OFF)
@@ -81,6 +87,6 @@ if(EAZYTUNE_BUILD_SNAPSHOT)
     target_sources(Snapshot PRIVATE tests/Snapshot.cpp ${EAZYTUNE_SOURCES})
     target_include_directories(Snapshot PRIVATE Source)
     target_compile_definitions(Snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
-        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.1.0")
+        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.2.0")
     target_link_libraries(Snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
