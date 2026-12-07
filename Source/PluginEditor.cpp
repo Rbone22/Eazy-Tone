@@ -130,6 +130,7 @@ void ThemeSelector::mouseExit (const MouseEvent&) { hover = -1; repaint(); }
 EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
     : processor (p),
       retuneAttachment (p.apvts, "retune", retuneKnob),
+      humanizeAttachment (p.apvts, "humanize", humanizeKnob),
       mixAttachment (p.apvts, "mix", mixKnob),
       activeAttachment (p.apvts, "active", activeButton)
 {
@@ -138,7 +139,9 @@ EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
     histOut.resize (PitchCorrector::historySize);
 
     setupKnob (retuneKnob, 0, "RETUNE SPEED: how fast the voice is pulled to the note. 0 ms = robotic hard-tune, 20-60 ms = natural, 100+ ms = subtle.");
-    setupKnob (mixKnob, 1, "MIX: blend between the original (0 %) and the corrected voice (100 %).");
+    setupKnob (humanizeKnob, 1, "HUMANIZE: keeps long notes natural (vibrato and expression) while short notes are still corrected. 0 % = everything fully tuned.");
+    humanizeKnob.onValueChange = [this] { repaint(); };
+    setupKnob (mixKnob, 0, "MIX: blend between the original (0 %) and the corrected voice (100 %).");
     retuneKnob.onValueChange = [this] { repaint(); };
     mixKnob.onValueChange = [this] { repaint(); };
 
@@ -157,7 +160,22 @@ EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
 
     themeSelector.onChange = [this] { repaint(); };
 
-    for (auto* c : std::initializer_list<Component*> { &retuneKnob, &mixKnob, &activeButton, &prevKey, &nextKey,
+    auto stepPreset = [this] (int delta)
+    {
+        const int n = (int) EazyTuneProcessor::getPresets().size();
+        const int cur = processor.getPresetIndex();
+        processor.applyPreset (cur < 0 ? (delta > 0 ? 0 : n - 1) : (cur + delta + n) % n);
+        repaint();
+    };
+    prevPreset.onClick = [stepPreset] { stepPreset (-1); };
+    nextPreset.onClick = [stepPreset] { stepPreset (1); };
+    presetButton.onClick = [this] { showPresetMenu(); };
+    presetButton.getProperties().set ("dark", true);
+    prevPreset.setTooltip ("Previous preset");
+    nextPreset.setTooltip ("Next preset");
+    presetButton.setTooltip ("Voice style presets");
+
+    for (auto* c : std::initializer_list<Component*> { &retuneKnob, &humanizeKnob, &mixKnob, &activeButton, &prevPreset, &nextPreset, &presetButton, &prevKey, &nextKey,
                                                        &majorButton, &minorButton, &chromButton, &linkButton, &themeSelector })
         addAndMakeVisible (c);
 
@@ -175,8 +193,15 @@ EazyTunePanel::~EazyTunePanel()
 void EazyTunePanel::resized()
 {
     const float kY = tuneC.getY() + 40.0f;
-    retuneKnob.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + 46.0f, kY + 30.0f }).toNearestInt());
-    mixKnob.setBounds    (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getRight() - 46.0f, kY + 30.0f }).toNearestInt());
+    const float col = tuneC.getWidth() / 3.0f;
+    retuneKnob.setBounds   (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + col * 0.5f, kY + 30.0f }).toNearestInt());
+    humanizeKnob.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + col * 1.5f, kY + 30.0f }).toNearestInt());
+    mixKnob.setBounds      (Rectangle<float> (64.0f, 64.0f).withCentre ({ tuneC.getX() + col * 2.5f, kY + 30.0f }).toNearestInt());
+
+    auto presetRow = Rectangle<float> (side.getX() + 12.0f, 232.0f, side.getWidth() - 24.0f, 28.0f);
+    prevPreset.setBounds (presetRow.removeFromLeft (26.0f).toNearestInt());
+    nextPreset.setBounds (presetRow.removeFromRight (26.0f).toNearestInt());
+    presetButton.setBounds (presetRow.reduced (4.0f, 0.0f).toNearestInt());
 
     prevKey.setBounds (Rectangle<float> (keyC.getX() + 14.0f, keyC.getY() + 36.0f, 30.0f, 26.0f).toNearestInt());
     nextKey.setBounds (Rectangle<float> (keyC.getRight() - 44.0f, keyC.getY() + 36.0f, 30.0f, 26.0f).toNearestInt());
@@ -190,7 +215,7 @@ void EazyTunePanel::resized()
     linkButton.setBounds (Rectangle<float> (sourceBar.getRight() - 84.0f, sourceBar.getY() + 4.0f, 80.0f, sourceBar.getHeight() - 8.0f).toNearestInt());
 
     activeButton.setBounds (Rectangle<float> (64.0f, 64.0f).withCentre ({ side.getCentreX(), 140.0f }).toNearestInt());
-    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 340.0f }).toNearestInt());
+    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 352.0f }).toNearestInt());
 }
 
 void EazyTunePanel::updateButtons()
@@ -205,6 +230,12 @@ void EazyTunePanel::updateButtons()
 
     linkButton.setButtonText ("LINK " + EazyLink::channelName (keyState.channel));
     linkButton.getProperties().set ("active", keyState.channel > 0);
+
+    const int pi = processor.getPresetIndex();
+    String presetName = pi >= 0 ? String (EazyTuneProcessor::getPresets()[(size_t) pi].name) : String ("Custom");
+    if (processor.isPresetModified()) presetName += " *";
+    if (presetButton.getButtonText() != presetName)
+        presetButton.setButtonText (presetName);
 }
 
 void EazyTunePanel::timerCallback()
@@ -244,7 +275,6 @@ void EazyTunePanel::paint (Graphics& g)
     drawSourceBar (g, sourceBar);
     drawKeyCard (g, keyC);
     drawTuneCard (g, tuneC);
-    drawOutputCard (g, outC);
     drawSidePanel (g, side);
 }
 
@@ -432,7 +462,7 @@ void EazyTunePanel::drawSourceBar (Graphics& g, Rectangle<float> r)
     else
     {
         label = "MANUAL";
-        detail = "key set by hand" + sep + keyName (keyState.tonic, keyState.scale);
+        detail = "key set by hand" + sep + keyName (keyState.tonic, keyState.scale) + sep + "A4 " + String (keyState.referenceHz, 1) + " Hz";
     }
 
     const auto bold = EazyLookAndFeel::font (10.5f, true, 0.15f);
@@ -484,32 +514,27 @@ void EazyTunePanel::drawTuneCard (Graphics& g, Rectangle<float> r)
 {
     EazyLookAndFeel::drawCard (g, r, "TUNE");
     const float labelY = r.getY() + 106.0f;
-    const auto c1 = retuneKnob.getBounds().toFloat().getCentreX();
-    const auto c2 = mixKnob.getBounds().toFloat().getCentreX();
-    drawText (g, "RETUNE", { c1 - 40.0f, labelY, 80.0f, 14.0f }, theme().textDark, EazyLookAndFeel::font (10.0f, true, 0.12f));
-    drawText (g, "MIX",    { c2 - 40.0f, labelY, 80.0f, 14.0f }, theme().textDark, EazyLookAndFeel::font (10.0f, true, 0.12f));
-    EazyLookAndFeel::drawValueBox (g, { c1 - 32.0f, labelY + 18.0f, 64.0f, 22.0f }, retuneKnob.getTextFromValue (retuneKnob.getValue()));
-    EazyLookAndFeel::drawValueBox (g, { c2 - 32.0f, labelY + 18.0f, 64.0f, 22.0f }, mixKnob.getTextFromValue (mixKnob.getValue()));
+    auto knob = [&] (Slider& s, const String& name)
+    {
+        const float cx = s.getBounds().toFloat().getCentreX();
+        drawText (g, name, { cx - 46.0f, labelY, 92.0f, 14.0f }, theme().textDark, EazyLookAndFeel::font (10.0f, true, 0.12f));
+        EazyLookAndFeel::drawValueBox (g, { cx - 32.0f, labelY + 18.0f, 64.0f, 22.0f }, s.getTextFromValue (s.getValue()));
+    };
+    knob (retuneKnob, "RETUNE");
+    knob (humanizeKnob, "HUMANIZE");
+    knob (mixKnob, "MIX");
 }
 
-void EazyTunePanel::drawOutputCard (Graphics& g, Rectangle<float> r)
+void EazyTunePanel::showPresetMenu()
 {
-    EazyLookAndFeel::drawCard (g, r, "OUTPUT");
-
-    drawText (g, "CORRECTION", { r.getX(), r.getY() + 34.0f, r.getWidth(), 14.0f }, theme().textDark, EazyLookAndFeel::font (9.5f, true, 0.12f));
-    String corr = "--";
-    if (shownIn >= 0 && shownOut >= 0)
-    {
-        const int c = roundToInt ((shownOut - shownIn) * 100.0f);
-        corr = (c >= 0 ? "+" : "") + String (c) + " c";
-    }
-    EazyLookAndFeel::drawValueBox (g, { r.getCentreX() - 38.0f, r.getY() + 52.0f, 76.0f, 22.0f }, corr);
-
-    drawText (g, "A4", { r.getX(), r.getY() + 84.0f, r.getWidth(), 14.0f }, theme().textDark, EazyLookAndFeel::font (9.5f, true, 0.12f));
-    EazyLookAndFeel::drawValueBox (g, { r.getCentreX() - 38.0f, r.getY() + 102.0f, 76.0f, 22.0f }, String (keyState.referenceHz, 1) + " Hz");
-
-    drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), r.getBottom() - 24.0f, r.getWidth(), 14.0f },
-              theme().textMid, EazyLookAndFeel::font (9.5f));
+    PopupMenu menu;
+    menu.setLookAndFeel (&lnf);
+    const auto& presets = EazyTuneProcessor::getPresets();
+    for (int i = 0; i < (int) presets.size(); ++i)
+        menu.addItem (i + 1, String (presets[(size_t) i].name) + "   -   " + presets[(size_t) i].description,
+                      true, i == processor.getPresetIndex());
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (presetButton),
+                        [this] (int result) { if (result > 0) { processor.applyPreset (result - 1); repaint(); } });
 }
 
 void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
@@ -531,11 +556,15 @@ void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
 
     drawText (g, "TUNE", { r.getX(), 176.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.85f), EazyLookAndFeel::font (10.5f, true, 0.2f));
 
-    // Tip de uso
-    const String tip = keyState.linked ? "Following Eazy Keys" : "Tip: put Eazy Keys on your beat\nwith the same LINK channel";
+    drawText (g, "PRESET", { r.getX(), 212.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.85f), EazyLookAndFeel::font (10.5f, true, 0.2f));
+    const int pi = processor.getPresetIndex();
+    const String desc = pi >= 0 ? String (EazyTuneProcessor::getPresets()[(size_t) pi].description) : String ("Your own settings");
     g.setColour (theme().sideText.withAlpha (0.5f));
-    g.setFont (EazyLookAndFeel::font (10.0f));
-    g.drawFittedText (tip, Rectangle<float> (r.getX() + 14.0f, 226.0f, r.getWidth() - 28.0f, 60.0f).toNearestInt(), Justification::centred, 3);
+    g.setFont (EazyLookAndFeel::font (9.5f));
+    g.drawFittedText (desc, Rectangle<float> (r.getX() + 14.0f, 266.0f, r.getWidth() - 28.0f, 40.0f).toNearestInt(), Justification::centredTop, 3, 1.0f);
+
+    drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), 384.0f, r.getWidth(), 12.0f },
+              theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
 
     drawText (g, "EAZY AUDIO", { r.getX(), 402.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.6f), EazyLookAndFeel::font (10.0f, true, 0.3f));
     drawText (g, "v" JucePlugin_VersionString, { r.getX(), 416.0f, r.getWidth(), 12.0f }, theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));

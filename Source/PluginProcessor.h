@@ -25,10 +25,21 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return "Default"; }
+    // Presets de estilo de voz (también accesibles como "programas" desde el DAW)
+    struct Preset { const char* name; const char* description; float retune, humanize, mix; };
+    static const std::vector<Preset>& getPresets();
+    void applyPreset (int index);
+    /** Preset elegido (-1 = ninguno) y si los controles siguen igual que en el preset. */
+    int getPresetIndex() const noexcept { return presetIndex.load(); }
+    bool isPresetModified() const;
+
+    int getNumPrograms() override { return (int) getPresets().size(); }
+    int getCurrentProgram() override { return juce::jmax (0, presetIndex.load()); }
+    void setCurrentProgram (int index) override { applyPreset (index); }
+    const juce::String getProgramName (int index) override
+    {
+        return juce::isPositiveAndBelow (index, (int) getPresets().size()) ? juce::String (getPresets()[(size_t) index].name) : juce::String();
+    }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -70,6 +81,8 @@ private:
     std::atomic<float>* activeParam = nullptr;
     std::atomic<float>* retuneParam = nullptr;
     std::atomic<float>* mixParam = nullptr;
+    std::atomic<float>* humanizeParam = nullptr;
+    std::atomic<int> presetIndex { 1 };
     std::atomic<float>* keyParam = nullptr;
     std::atomic<float>* scaleParam = nullptr;
     std::atomic<float>* linkParam = nullptr;

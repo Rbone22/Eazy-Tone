@@ -26,6 +26,9 @@ public:
     /** Notas permitidas (12 clases de altura). Todo false = no corrige. */
     void setScale (const std::array<bool, 12>& allowed) noexcept { scale = allowed; }
     void setRetuneMs (float ms) noexcept       { retuneMs = juce::jmax (0.0f, ms); }
+    /** Humanize 0..1: en notas largas suaviza la corrección para conservar el vibrato
+        y la expresión natural; las notas cortas se siguen corrigiendo con RETUNE. */
+    void setHumanize (float amount) noexcept   { humanize = juce::jlimit (0.0f, 1.0f, amount); }
     void setMix (float m) noexcept             { mix = juce::jlimit (0.0f, 1.0f, m); }
     void setReferenceHz (float a4) noexcept    { referenceHz = juce::jlimit (400.0f, 480.0f, a4); }
     void setEnabled (bool e) noexcept          { enabled = e; }
@@ -82,10 +85,13 @@ private:
     double nextSynthMark = 0.0;
     float shift = 0.0f;                  // desplazamiento actual (semitonos, suavizado)
     int currentTarget = -1000;
+    int heldTarget = -1000;
+    juce::int64 noteStart = 0;
     float lastF0 = 0.0f;
     std::array<float, 3> recentF0 {};
 
     std::array<bool, 12> scale {};
+    float humanize = 0.0f;
     float retuneMs = 20.0f, mix = 1.0f, referenceHz = 440.0f;
     bool enabled = true;
 

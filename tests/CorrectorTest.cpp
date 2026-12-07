@@ -48,12 +48,13 @@ static float measureMidi (const std::vector<float>& x, double sr, int start, int
     return vals[vals.size() / 2];
 }
 
-static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency)
+static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f)
 {
     PitchCorrector pc;
     pc.prepare (sr, 1);
     pc.setScale (scale);
     pc.setRetuneMs (retuneMs);
+    pc.setHumanize (humanize);
     pc.setMix (1.0f);
     latency = pc.getLatencySamples();
 
@@ -66,6 +67,21 @@ static std::vector<float> run (const std::vector<float>& in, double sr, const st
     }
     buf.erase (buf.begin(), buf.begin() + latency); // compensa la latencia
     return buf;
+}
+
+// Desviación típica del tono (cents) en una zona: mide cuánto vibrato sobrevive
+static float pitchSpreadCents (const std::vector<float>& x, double sr, int start, int len)
+{
+    std::vector<float> vals;
+    for (int p = start; p + 1024 < start + len; p += 128)
+    {
+        const float hz = PitchCorrector::detectPitch (x.data() + p, 1024, sr, 70.0f, 1000.0f, 0.15f);
+        if (hz > 0) vals.push_back (1200.0f * std::log2 (hz / 440.0f));
+    }
+    if (vals.size() < 2) return -1.0f;
+    double m = 0; for (auto v : vals) m += v; m /= (double) vals.size();
+    double var = 0; for (auto v : vals) var += (v - m) * (v - m);
+    return (float) std::sqrt (var / (double) vals.size());
 }
 
 int main()
@@ -121,6 +137,44 @@ int main()
         const bool ok = std::abs (m - 57.35f) * 100.0f < 6.0f;
         failures += ok ? 0 : 1;
         std::printf ("%s no-scale passthrough: out %.2f (input 57.35)\n", ok ? "ok  " : "FAIL", m);
+    }
+
+    // Humanize: en una nota larga con vibrato fuerte, el vibrato debe sobrevivir con humanize
+    // y quedar aplanado sin él; las notas cortas desafinadas se siguen corrigiendo.
+    {
+        const double sr = 44100.0;
+        std::array<bool, 12> cMaj {};
+        for (int n : { 0, 2, 4, 5, 7, 9, 11 }) cMaj[(size_t) n] = true;
+        const auto voice = makeVoice (sr, { { 2.5, 57.0 } }, { 57.0 }, 40.0);
+        int latency = 0;
+        const auto hard = run (voice, sr, cMaj, 0.0f, latency, 0.0f);
+        const auto human = run (voice, sr, cMaj, 0.0f, latency, 1.0f);
+        const int a = (int) (0.8 * sr), len = (int) (1.4 * sr);
+        const float sIn = pitchSpreadCents (voice, sr, a, len);
+        const float sHard = pitchSpreadCents (hard, sr, a, len);
+        const float sHuman = pitchSpreadCents (human, sr, a, len);
+        const bool ok = sHard < 0.5f * sIn && sHuman > 0.6f * sIn;
+        failures += ok ? 0 : 1;
+        std::printf ("%s humanize long note vibrato: input %.1f c, hard-tune %.1f c, humanize %.1f c\n",
+                     ok ? "ok  " : "FAIL", sIn, sHard, sHuman);
+
+        // Notas cortas (0.3 s) desafinadas +40 c: con humanize 100 % se corrigen igual
+        std::vector<std::pair<double, double>> segs;
+        std::vector<double> ends;
+        const double notes[] = { 60.40, 62.40, 64.40, 65.40, 67.40, 69.40 };
+        for (auto n : notes) { segs.push_back ({ 0.3, n }); ends.push_back (n); }
+        const auto shortVoice = makeVoice (sr, segs, ends, 0.0);
+        const auto shortOut = run (shortVoice, sr, cMaj, 0.0f, latency, 1.0f);
+        float worst = 0.0f;
+        for (int i = 0; i < 6; ++i)
+        {
+            const int st = (int) ((0.3 * i + 0.12) * sr);
+            const float m = measureMidi (shortOut, sr, st, (int) (0.17 * sr) + 2048);
+            worst = std::max (worst, std::abs (m - (float) std::round (notes[i])) * 100.0f);
+        }
+        const bool okShort = worst < 15.0f;
+        failures += okShort ? 0 : 1;
+        std::printf ("%s humanize short notes: worst error %.1f c\n", okShort ? "ok  " : "FAIL", worst);
     }
 
     // Enlace: escribir y leer un canal

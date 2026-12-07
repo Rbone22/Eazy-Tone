@@ -10,6 +10,7 @@ EazyTuneProcessor::EazyTuneProcessor()
     activeParam = apvts.getRawParameterValue ("active");
     retuneParam = apvts.getRawParameterValue ("retune");
     mixParam    = apvts.getRawParameterValue ("mix");
+    humanizeParam = apvts.getRawParameterValue ("humanize");
     keyParam    = apvts.getRawParameterValue ("key");
     scaleParam  = apvts.getRawParameterValue ("scale");
     linkParam   = apvts.getRawParameterValue ("link");
@@ -41,6 +42,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
         AudioParameterFloatAttributes().withLabel ("%")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " %"; })));
 
+    layout.add (std::make_unique<AudioParameterFloat> (
+        ParameterID { "humanize", 1 }, "Humanize",
+        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 35.0f,
+        AudioParameterFloatAttributes().withLabel ("%")
+            .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " %"; })));
+
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "key", 1 }, "Key",
         StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
 
@@ -51,6 +58,52 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
         StringArray { "Off", "A", "B", "C", "D" }, 1));
 
     return layout;
+}
+
+const std::vector<EazyTuneProcessor::Preset>& EazyTuneProcessor::getPresets()
+{
+    static const std::vector<Preset> presets {
+        { "Natural",       "Transparent correction for ballads and live vocals",       50.0f, 60.0f, 100.0f },
+        { "Pop Vocal",     "Modern, tight and polished pop tuning",                    20.0f, 35.0f, 100.0f },
+        { "Hard Tune",     "Classic robotic hard-tune effect (2000s R&B / hip-hop)",    0.0f,  0.0f, 100.0f },
+        { "Melodic Trap",  "Fast, glassy tuning for melodic rap and trap",              5.0f, 15.0f, 100.0f },
+        { "R&B Smooth",    "Smooth runs: fast on short notes, natural on long ones",   30.0f, 55.0f, 100.0f },
+        { "Robot Blend",   "Hard-tune mixed with the dry voice for a doubled effect",   0.0f,  0.0f,  60.0f },
+        { "Subtle Fix",    "Barely noticeable, only catches off notes",               120.0f, 80.0f, 100.0f },
+    };
+    return presets;
+}
+
+void EazyTuneProcessor::applyPreset (int index)
+{
+    if (! juce::isPositiveAndBelow (index, (int) getPresets().size()))
+        return;
+    const auto& p = getPresets()[(size_t) index];
+    auto set = [this] (const char* id, float v)
+    {
+        if (auto* param = apvts.getParameter (id))
+        {
+            param->beginChangeGesture();
+            param->setValueNotifyingHost (param->convertTo0to1 (v));
+            param->endChangeGesture();
+        }
+    };
+    set ("retune", p.retune);
+    set ("humanize", p.humanize);
+    set ("mix", p.mix);
+    presetIndex = index;
+    apvts.state.setProperty ("preset", index, nullptr);
+}
+
+bool EazyTuneProcessor::isPresetModified() const
+{
+    const int i = presetIndex.load();
+    if (! juce::isPositiveAndBelow (i, (int) getPresets().size()))
+        return false;
+    const auto& p = getPresets()[(size_t) i];
+    return std::abs (retuneParam->load() - p.retune) > 0.5f
+        || std::abs (humanizeParam->load() - p.humanize) > 0.5f
+        || std::abs (mixParam->load() - p.mix) > 0.5f;
 }
 
 bool EazyTuneProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -141,6 +194,7 @@ void EazyTuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     corrector.setScale (scaleMask (k.tonic, k.scale));
     corrector.setReferenceHz (k.referenceHz);
     corrector.setRetuneMs (retuneParam->load());
+    corrector.setHumanize (humanizeParam->load() / 100.0f);
     corrector.setEnabled (active);
     // Apagado: solo audio original retrasado (la latencia no cambia)
     corrector.setMix (active ? mixParam->load() / 100.0f : 0.0f);
@@ -150,6 +204,7 @@ void EazyTuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
 void EazyTuneProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    apvts.state.setProperty ("preset", presetIndex.load(), nullptr);
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -158,7 +213,10 @@ void EazyTuneProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            presetIndex = (int) apvts.state.getProperty ("preset", -1);
+        }
 }
 
 juce::AudioProcessorEditor* EazyTuneProcessor::createEditor()

@@ -43,7 +43,7 @@ private:
     void drawSourceBar (juce::Graphics&, juce::Rectangle<float>);
     void drawKeyCard (juce::Graphics&, juce::Rectangle<float>);
     void drawTuneCard (juce::Graphics&, juce::Rectangle<float>);
-    void drawOutputCard (juce::Graphics&, juce::Rectangle<float>);
+    void showPresetMenu();
     void drawSidePanel (juce::Graphics&, juce::Rectangle<float>);
     void drawMiniKeyboard (juce::Graphics&, juce::Rectangle<float>);
     static void drawText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Colour, const juce::Font&,
@@ -52,13 +52,13 @@ private:
     EazyTuneProcessor& processor;
     EazyLookAndFeel lnf;
 
-    juce::Slider retuneKnob, mixKnob;
+    juce::Slider retuneKnob, humanizeKnob, mixKnob;
     juce::ToggleButton activeButton;
     juce::TextButton prevKey { "<" }, nextKey { ">" }, majorButton { "MAJOR" }, minorButton { "MINOR" }, chromButton { "CHROM" };
-    juce::TextButton linkButton { "LINK A" };
+    juce::TextButton linkButton { "LINK A" }, prevPreset { "<" }, nextPreset { ">" }, presetButton { "PRESET" };
     ThemeSelector themeSelector;
 
-    juce::AudioProcessorValueTreeState::SliderAttachment retuneAttachment, mixAttachment;
+    juce::AudioProcessorValueTreeState::SliderAttachment retuneAttachment, humanizeAttachment, mixAttachment;
     juce::AudioProcessorValueTreeState::ButtonAttachment activeAttachment;
 
     EazyTuneProcessor::KeyState keyState;
@@ -73,8 +73,7 @@ private:
     const juce::Rectangle<float> screen   { 38.0f, 28.0f, 482.0f, 170.0f };
     const juce::Rectangle<float> sourceBar{ 38.0f, 214.0f, 482.0f, 30.0f };
     const juce::Rectangle<float> keyC     { 38.0f, 258.0f, 160.0f, 156.0f };
-    const juce::Rectangle<float> tuneC    { 210.0f, 258.0f, 178.0f, 156.0f };
-    const juce::Rectangle<float> outC     { 400.0f, 258.0f, 120.0f, 156.0f };
+    const juce::Rectangle<float> tuneC    { 210.0f, 258.0f, 310.0f, 156.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EazyTunePanel)
 };

@@ -279,7 +279,18 @@ void PitchCorrector::placeGrain()
     const double spacing = juce::jmax (4.0, (double) P / ratio);
 
     const float dt = (float) (spacing / sr);
-    const float alpha = retuneMs <= 0.5f ? 1.0f : 1.0f - std::exp (-dt * 1000.0f / retuneMs);
+    // Humanize: cuanto más se sostiene la nota, más lenta la corrección (hasta +humanize*400 ms)
+    float effRetune = retuneMs;
+    if (humanize > 0.0f && currentTarget > -1000)
+    {
+        if (currentTarget != heldTarget) { heldTarget = currentTarget; noteStart = s; }
+        const float heldMs = (float) (s - noteStart) * 1000.0f / (float) sr;
+        const float ramp = juce::jlimit (0.0f, 1.0f, (heldMs - 120.0f) / 250.0f);
+        effRetune += humanize * 400.0f * ramp * ramp * (3.0f - 2.0f * ramp);
+    }
+    else if (currentTarget <= -1000)
+        heldTarget = -1000;
+    const float alpha = effRetune <= 0.5f ? 1.0f : 1.0f - std::exp (-dt * 1000.0f / effRetune);
     shift += (desired - shift) * alpha;
     ratio = std::pow (2.0f, shift / 12.0f);
     meterOut = voiced ? meterIn.load() + shift : -1.0f;

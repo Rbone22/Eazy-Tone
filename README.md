@@ -27,11 +27,26 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 | **PITCH** | Gráfica en tiempo real: línea fina = voz original, línea gruesa = voz corregida, con las notas de la escala marcadas. |
 | **LINK** | Canal de Eazy Keys que se sigue (A–D) u **OFF** para modo manual. |
 | **KEY** | Tónica y escala (Mayor, Menor o **CHROM** = cromática, todas las notas). Teclado con las notas permitidas. Se bloquea mientras está LINKED. |
+| **PRESET** | Estilos de voz listos para usar (ver abajo). `*` = has cambiado algún control del preset. |
 | **RETUNE** | Velocidad de corrección: **0 ms** = efecto robot / hard-tune, **10–30 ms** = moderno, **40–100 ms** = natural, **>100 ms** = sutil. |
+| **HUMANIZE** | En notas largas suaviza la corrección para conservar el vibrato y la expresión; las notas cortas se siguen afinando con RETUNE. **0 %** = todo corregido al 100 % (robot puro). |
 | **MIX** | Mezcla entre voz original (0 %) y corregida (100 %). |
-| **OUTPUT** | Corrección aplicada en cents, referencia A4 y latencia. |
 | **TUNE** | Enciende / apaga la corrección (automatizable). |
 | **Temas** | **Blush**, **Midnight**, **Aurora** o **Copper** (compartido con Eazy Keys). |
+
+## Presets de estilo de voz
+
+| Preset | RETUNE | HUMANIZE | MIX | Sonido |
+|---|---|---|---|---|
+| **Natural** | 50 ms | 60 % | 100 % | Corrección transparente (baladas, directo) |
+| **Pop Vocal** | 20 ms | 35 % | 100 % | Pop moderno, afinado y pulido |
+| **Hard Tune** | 0 ms | 0 % | 100 % | Efecto robot clásico del R&B / hip-hop de los 2000 |
+| **Melodic Trap** | 5 ms | 15 % | 100 % | Rápido y "cristalino" para rap melódico / trap |
+| **R&B Smooth** | 30 ms | 55 % | 100 % | Melismas limpios: rápido en notas cortas, natural en las largas |
+| **Robot Blend** | 0 ms | 0 % | 60 % | Robot mezclado con la voz original (efecto doblado) |
+| **Subtle Fix** | 120 ms | 80 % | 100 % | Casi imperceptible, solo corrige notas desafinadas |
+
+Elige el preset con **< >** o haciendo clic en el nombre. También aparecen como *programas* en el menú de presets de tu DAW. Para el efecto robot más marcado usa **Hard Tune** y la escala correcta (con LINK es automático).
 
 ## Consejos
 

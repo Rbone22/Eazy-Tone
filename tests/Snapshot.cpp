@@ -26,7 +26,7 @@ int main (int argc, char** argv)
     proc.prepareToPlay (48000.0, 512);
     if (! link && ! listen)
         if (auto* p = proc.apvts.getParameter ("link")) p->setValueNotifyingHost (0.0f);
-    if (auto* p = proc.apvts.getParameter ("retune")) p->setValueNotifyingHost (p->convertTo0to1 (35.0f));
+    proc.applyPreset (argc > 4 ? juce::String (argv[4]).getIntValue() : 1);
 
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     if (argc > 2) setTheme (juce::String (argv[2]).getIntValue());
