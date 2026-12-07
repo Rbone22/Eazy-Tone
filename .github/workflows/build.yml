@@ -1,0 +1,164 @@
+name: Build Eazy Tune
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            cmake_args: -A x64
+            pluginval: https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+          - name: macOS
+            os: macos-latest
+            cmake_args: -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+            pluginval: https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+
+    env:
+      # Opcional: URL privada de un ZIP del AAX SDK de Avid (Settings > Secrets > Actions > AAX_SDK_URL)
+      AAX_SDK_URL: ${{ secrets.AAX_SDK_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: bash
+        run: echo "version=$(sed -n 's/^project(EazyTune VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch AAX SDK (optional)
+        id: aax
+        shell: bash
+        run: |
+          if [ -z "$AAX_SDK_URL" ]; then
+            echo "No AAX_SDK_URL secret: building VST3 only."
+            echo "arg=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          curl -sSL -o aax.zip "$AAX_SDK_URL"
+          unzip -q aax.zip -d aax_sdk
+          SDK=$(dirname "$(find "$PWD/aax_sdk" -path '*/Interfaces/AAX.h' | head -1)")
+          SDK=$(dirname "$SDK")
+          echo "AAX SDK: $SDK"
+          echo "arg=-DEAZYTUNE_AAX_SDK=$SDK" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build ${{ matrix.cmake_args }} -DEAZYTUNE_BUILD_TESTS=ON ${{ steps.aax.outputs.arg }}
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Test pitch corrector
+        shell: bash
+        run: |
+          EXT=""; [ "$RUNNER_OS" == "Windows" ] && EXT=".exe"
+          ./build/CorrectorTest_artefacts/Release/CorrectorTest$EXT
+
+      - name: Ad-hoc code sign (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - "build/EazyTune_artefacts/Release/VST3/Eazy Tune.vst3"
+          codesign --force --deep --sign - "build/EazyTune_artefacts/Release/AU/Eazy Tune.component"
+          if [ -d "build/EazyTune_artefacts/Release/AAX/Eazy Tune.aaxplugin" ]; then
+            codesign --force --deep --sign - "build/EazyTune_artefacts/Release/AAX/Eazy Tune.aaxplugin"
+          fi
+
+      - name: Validate Audio Unit with auval (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/EazyTune_artefacts/Release/AU/Eazy Tune.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -a | grep -i "Ezau" || true
+          auval -strict -v aufx Eztu Ezau
+
+      - name: Validate with pluginval
+        shell: bash
+        continue-on-error: true
+        run: |
+          curl -sSL -o pluginval.zip "${{ matrix.pluginval }}"
+          unzip -q pluginval.zip -d pluginval
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            PV=pluginval/pluginval.exe
+          else
+            PV=pluginval/pluginval.app/Contents/MacOS/pluginval
+          fi
+          "$PV" --strictness-level 5 --skip-gui-tests --validate-in-process --validate "build/EazyTune_artefacts/Release/VST3/Eazy Tune.vst3"
+
+      - name: Build installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $build = (Resolve-Path "build\EazyTune_artefacts\Release").Path
+          $isccArgs = @("/DAppVersion=${{ steps.version.outputs.version }}", "/DBuildDir=$build")
+          if (Test-Path "build\EazyTune_artefacts\Release\AAX\Eazy Tune.aaxplugin") { $isccArgs += "/DWithAAX" }
+          $isccArgs += "installer\windows\EazyTune.iss"
+          & $iscc @isccArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path installer_out | Out-Null
+          Move-Item "installer\windows\EazyTune-*-Windows-Setup.exe" installer_out\
+
+      - name: Build installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p installer_out
+          ./installer/macos/build_pkg.sh "${{ steps.version.outputs.version }}" \
+            "build/EazyTune_artefacts/Release" \
+            "installer_out/EazyTune-${{ steps.version.outputs.version }}-macOS-Installer.pkg"
+
+      - name: Package plugin files (manual install)
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -R "build/EazyTune_artefacts/Release/VST3/Eazy Tune.vst3" dist/
+          if [ -d "build/EazyTune_artefacts/Release/AU/Eazy Tune.component" ]; then
+            cp -R "build/EazyTune_artefacts/Release/AU/Eazy Tune.component" dist/
+          fi
+          if [ -d "build/EazyTune_artefacts/Release/AAX/Eazy Tune.aaxplugin" ]; then
+            cp -R "build/EazyTune_artefacts/Release/AAX/Eazy Tune.aaxplugin" dist/
+          fi
+          cp README.md dist/
+          cd dist
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            7z a -tzip ../EazyTune-Windows-Plugins.zip .
+          else
+            ditto -c -k . ../EazyTune-macOS-Plugins.zip
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EazyTune-${{ matrix.name }}-Installer
+          path: installer_out/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EazyTune-${{ matrix.name }}-Plugins
+          path: EazyTune-*-Plugins.zip
+
+      - name: Publish release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            installer_out/*
+            EazyTune-*-Plugins.zip

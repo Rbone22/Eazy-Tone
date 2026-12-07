@@ -1,0 +1,96 @@
+#pragma once
+
+#include <juce_dsp/juce_dsp.h>
+#include <array>
+#include <atomic>
+#include <vector>
+
+/**
+    Corrección de afinación en tiempo real para voces (monofónico).
+
+      - Detección de tono: YIN (diferencia calculada con FFT) cada 'hop' muestras.
+      - Corrección: TD-PSOLA. Se extraen granos de dos periodos alineados con el periodo
+        de la voz y se recolocan con el periodo de la nota objetivo. Conserva los formantes
+        (el timbre) en correcciones pequeñas y medianas.
+      - Nota objetivo: la nota más cercana permitida por la escala, con histéresis.
+      - Velocidad de corrección (retune): suavizado del desplazamiento en ms (0 = instantáneo).
+
+    Latencia fija (getLatencySamples), que el DAW compensa automáticamente.
+*/
+class PitchCorrector
+{
+public:
+    void prepare (double sampleRate, int numChannels);
+    void reset();
+
+    /** Notas permitidas (12 clases de altura). Todo false = no corrige. */
+    void setScale (const std::array<bool, 12>& allowed) noexcept { scale = allowed; }
+    void setRetuneMs (float ms) noexcept       { retuneMs = juce::jmax (0.0f, ms); }
+    void setMix (float m) noexcept             { mix = juce::jlimit (0.0f, 1.0f, m); }
+    void setReferenceHz (float a4) noexcept    { referenceHz = juce::jlimit (400.0f, 480.0f, a4); }
+    void setEnabled (bool e) noexcept          { enabled = e; }
+
+    void process (float* const* channels, int numChannels, int numSamples);
+
+    int getLatencySamples() const noexcept { return latency; }
+    double getLatencyMs() const noexcept { return latency * 1000.0 / sr; }
+
+    // Medidores para la interfaz (MIDI fraccional; < 0 = sin voz)
+    struct Meter { float inputMidi = -1.0f, targetMidi = -1.0f, outputMidi = -1.0f; };
+    Meter getMeter() const noexcept { return { meterIn.load(), meterTarget.load(), meterOut.load() }; }
+
+    /** Historial (para la gráfica): pares entrada/salida en MIDI, ~172 por segundo. */
+    static constexpr int historySize = 1024;
+    int getHistory (float* in, float* out, int maxPoints) const;
+
+    /** Detector YIN independiente (también lo usan las pruebas). Devuelve Hz o 0 si no hay tono. */
+    static float detectPitch (const float* x, int n, double sampleRate, float minHz, float maxHz, float threshold = 0.15f);
+
+private:
+    void analysePitch();
+    float periodAt (juce::int64 time) const;
+    void placeGrain();
+    int chooseTarget (float midi);
+
+    double sr = 44100.0;
+    int numCh = 2;
+    int window = 1024, hop = 128, maxPeriod = 512, minPeriod = 40, defaultPeriod = 220, latency = 1536;
+
+    // Búferes circulares
+    static constexpr int bufSize = 1 << 16, bufMask = bufSize - 1;
+    std::vector<float> inMono, acc;
+    std::array<std::vector<float>, 2> dry;
+    juce::int64 now = 0;                 // índice de la siguiente muestra de entrada
+
+    // YIN con FFT
+    std::unique_ptr<juce::dsp::FFT> fft;
+    int fftOrder = 11, fftSize = 2048;
+    std::vector<float> frame, spec, spec2, diff, energy;
+
+    // Pista de tono: periodo (en muestras, 0 = sin voz) por bloque de 'hop'
+    static constexpr int trackSize = 4096, trackMask = trackSize - 1;
+    std::vector<float> track;
+    juce::int64 latestTrackIndex = -1;
+
+    // Marcas de análisis (posiciones separadas un periodo)
+    static constexpr int markSize = 8192, markMask = markSize - 1;
+    std::vector<juce::int64> markPos;
+    std::vector<int> markPeriod;
+    juce::int64 marksWritten = 0, markSearch = 0;
+    juce::int64 nextAnalysisMark = 0;
+
+    double nextSynthMark = 0.0;
+    float shift = 0.0f;                  // desplazamiento actual (semitonos, suavizado)
+    int currentTarget = -1000;
+    float lastF0 = 0.0f;
+    std::array<float, 3> recentF0 {};
+
+    std::array<bool, 12> scale {};
+    float retuneMs = 20.0f, mix = 1.0f, referenceHz = 440.0f;
+    bool enabled = true;
+
+    std::atomic<float> meterIn { -1.0f }, meterTarget { -1.0f }, meterOut { -1.0f };
+    std::array<std::atomic<float>, historySize> histIn, histOut;
+    juce::int64 lastHistIndex = -1;
+    std::atomic<int> histWrite { 0 };
+};

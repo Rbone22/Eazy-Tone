@@ -1,0 +1,380 @@
+#include "PitchCorrector.h"
+#include <cmath>
+
+namespace
+{
+    float hzToMidi (float hz, float ref) { return 69.0f + 12.0f * std::log2 (hz / ref); }
+}
+
+void PitchCorrector::prepare (double sampleRate, int numChannels)
+{
+    sr = sampleRate > 0 ? sampleRate : 44100.0;
+    numCh = juce::jlimit (1, 2, numChannels);
+
+    // Ventana de análisis ~23 ms; periodo máximo = media ventana (~86 Hz a 44.1 kHz)
+    window = sr <= 50000.0 ? 1024 : (sr <= 100000.0 ? 2048 : 4096);
+    hop = window / 8;
+    maxPeriod = window / 2;
+    minPeriod = juce::jmax (8, (int) (sr / 1200.0));
+    defaultPeriod = (int) (sr / 200.0);
+    latency = window / 2 + 2 * maxPeriod;
+
+    fftOrder = (int) std::log2 (window) + 1;
+    fftSize = 1 << fftOrder;
+    fft = std::make_unique<juce::dsp::FFT> (fftOrder);
+
+    frame.assign ((size_t) window, 0.0f);
+    spec.assign ((size_t) fftSize * 2, 0.0f);
+    spec2.assign ((size_t) fftSize * 2, 0.0f);
+    diff.assign ((size_t) maxPeriod + 2, 0.0f);
+    energy.assign ((size_t) window + 1, 0.0f);
+
+    inMono.assign (bufSize, 0.0f);
+    acc.assign (bufSize, 0.0f);
+    for (auto& d : dry) d.assign (bufSize, 0.0f);
+    track.assign (trackSize, 0.0f);
+    markPos.assign (markSize, 0);
+    markPeriod.assign (markSize, defaultPeriod);
+
+    for (auto& h : histIn) h.store (-1.0f);
+    for (auto& h : histOut) h.store (-1.0f);
+
+    reset();
+}
+
+void PitchCorrector::reset()
+{
+    std::fill (inMono.begin(), inMono.end(), 0.0f);
+    std::fill (acc.begin(), acc.end(), 0.0f);
+    for (auto& d : dry) std::fill (d.begin(), d.end(), 0.0f);
+    std::fill (track.begin(), track.end(), 0.0f);
+    now = 0;
+    latestTrackIndex = -1;
+    marksWritten = markSearch = 0;
+    nextAnalysisMark = 0;
+    nextSynthMark = (double) maxPeriod;
+    shift = 0.0f;
+    lastHistIndex = -1;
+    currentTarget = -1000;
+    lastF0 = 0.0f;
+    recentF0.fill (0.0f);
+    meterIn = meterTarget = meterOut = -1.0f;
+}
+
+//==============================================================================
+float PitchCorrector::detectPitch (const float* x, int n, double sampleRate, float minHz, float maxHz, float threshold)
+{
+    // Versión directa (sin FFT) para pruebas y uso offline
+    const int tauMax = juce::jmin (n / 2, (int) (sampleRate / minHz));
+    const int tauMin = juce::jmax (2, (int) (sampleRate / maxHz));
+    std::vector<float> d ((size_t) tauMax + 2, 0.0f);
+
+    for (int tau = 1; tau <= tauMax + 1 && tau < n; ++tau)
+    {
+        double s = 0.0;
+        for (int j = 0; j + tau < n; ++j)
+        {
+            const double v = x[j] - x[j + tau];
+            s += v * v;
+        }
+        d[(size_t) juce::jmin (tau, tauMax + 1)] = (float) s;
+    }
+
+    double running = 0.0;
+    std::vector<float> cm ((size_t) tauMax + 2, 1.0f);
+    for (int tau = 1; tau <= tauMax + 1; ++tau)
+    {
+        running += d[(size_t) tau];
+        cm[(size_t) tau] = running > 0 ? (float) (d[(size_t) tau] * tau / running) : 1.0f;
+    }
+
+    for (int tau = tauMin; tau <= tauMax; ++tau)
+    {
+        if (cm[(size_t) tau] < threshold)
+        {
+            while (tau + 1 <= tauMax && cm[(size_t) tau + 1] < cm[(size_t) tau]) ++tau;
+            const float a = cm[(size_t) tau - 1], b = cm[(size_t) tau], c = cm[(size_t) tau + 1];
+            const float den = a - 2.0f * b + c;
+            const float off = std::abs (den) > 1e-9f ? juce::jlimit (-0.5f, 0.5f, 0.5f * (a - c) / den) : 0.0f;
+            return (float) (sampleRate / (tau + off));
+        }
+    }
+    return 0.0f;
+}
+
+void PitchCorrector::analysePitch()
+{
+    // Ventana más reciente [now - window, now)
+    double rms = 0.0;
+    for (int i = 0; i < window; ++i)
+    {
+        const float v = inMono[(size_t) ((now - window + i) & bufMask)];
+        frame[(size_t) i] = v;
+        rms += (double) v * v;
+    }
+    rms = std::sqrt (rms / window);
+
+    float period = 0.0f;
+
+    if (rms > 0.003) // ~ -50 dBFS
+    {
+        // Correlación cruzada exacta r_W(tau) = sum_{j<W} x_j x_{j+tau} con FFT:
+        // A = FFT(primeros W valores), B = FFT(ventana completa), r = IFFT(conj(A) * B)
+        const int W = window - maxPeriod; // longitud de comparación fija
+        std::fill (spec.begin(), spec.end(), 0.0f);
+        std::fill (spec2.begin(), spec2.end(), 0.0f);
+        std::copy (frame.begin(), frame.begin() + W, spec.begin());
+        std::copy (frame.begin(), frame.end(), spec2.begin());
+        fft->performRealOnlyForwardTransform (spec.data(), true);
+        fft->performRealOnlyForwardTransform (spec2.data(), true);
+        for (int k = 0; k <= fftSize / 2; ++k)
+        {
+            const float ar = spec[(size_t) (2 * k)], ai = spec[(size_t) (2 * k + 1)];
+            const float br = spec2[(size_t) (2 * k)], bi = spec2[(size_t) (2 * k + 1)];
+            spec[(size_t) (2 * k)] = ar * br + ai * bi;
+            spec[(size_t) (2 * k + 1)] = ar * bi - ai * br;
+        }
+        for (int k = fftSize / 2 + 1; k < fftSize; ++k) // espejo conjugado
+        {
+            spec[(size_t) (2 * k)] = spec[(size_t) (2 * (fftSize - k))];
+            spec[(size_t) (2 * k + 1)] = -spec[(size_t) (2 * (fftSize - k) + 1)];
+        }
+        fft->performRealOnlyInverseTransform (spec.data());
+
+        // Energías acumuladas
+        energy[0] = 0.0f;
+        for (int i = 0; i < window; ++i)
+            energy[(size_t) i + 1] = energy[(size_t) i] + frame[(size_t) i] * frame[(size_t) i];
+
+        const float e1 = energy[(size_t) W] - energy[0];
+        const float norm = std::abs (spec[0]) > 1e-12f ? e1 / spec[0] : 1.0f; // r_W(0) == e1
+        auto diffAt = [&] (int tau)
+        {
+            const float e2 = energy[(size_t) (W + tau)] - energy[(size_t) tau];
+            return juce::jmax (0.0f, e1 + e2 - 2.0f * spec[(size_t) tau] * norm);
+        };
+
+        double running = 0.0;
+        int found = -1;
+        diff[0] = 1.0f;
+        for (int tau = 1; tau <= maxPeriod; ++tau)
+        {
+            const float d = diffAt (tau);
+            running += d;
+            diff[(size_t) tau] = running > 0 ? (float) (d * tau / running) : 1.0f;
+        }
+
+        for (int tau = minPeriod; tau < maxPeriod; ++tau)
+        {
+            if (diff[(size_t) tau] < 0.15f)
+            {
+                while (tau + 1 < maxPeriod && diff[(size_t) tau + 1] < diff[(size_t) tau]) ++tau;
+                found = tau;
+                break;
+            }
+        }
+
+        if (found > minPeriod && found < maxPeriod)
+        {
+            const float a = diff[(size_t) found - 1], b = diff[(size_t) found], c = diff[(size_t) found + 1];
+            const float den = a - 2.0f * b + c;
+            const float off = std::abs (den) > 1e-9f ? juce::jlimit (-0.5f, 0.5f, 0.5f * (a - c) / den) : 0.0f;
+            period = (float) found + off;
+        }
+    }
+
+    // Mediana de 3 para quitar saltos de octava aislados
+    recentF0[0] = recentF0[1];
+    recentF0[1] = recentF0[2];
+    recentF0[2] = period;
+    if (recentF0[0] > 0 && recentF0[1] > 0 && recentF0[2] > 0)
+    {
+        auto s = recentF0;
+        std::sort (s.begin(), s.end());
+        period = s[1];
+    }
+
+    const juce::int64 centre = now - window / 2;
+    const juce::int64 idx = centre / hop;
+    for (juce::int64 k = latestTrackIndex + 1; k <= idx; ++k)
+        track[(size_t) (k & trackMask)] = period;
+    latestTrackIndex = idx;
+
+}
+
+float PitchCorrector::periodAt (juce::int64 time) const
+{
+    if (latestTrackIndex < 0)
+        return 0.0f;
+    const juce::int64 idx = juce::jlimit ((juce::int64) juce::jmax ((juce::int64) 0, latestTrackIndex - trackSize + 1), latestTrackIndex, time / hop);
+    return track[(size_t) (idx & trackMask)];
+}
+
+int PitchCorrector::chooseTarget (float midi)
+{
+    bool any = false;
+    for (auto b : scale) any = any || b;
+    if (! any)
+        return -1000;
+
+    auto allowed = [this] (int note) { return scale[(size_t) (((note % 12) + 12) % 12)]; };
+
+    // Histéresis: mantiene la nota actual mientras la voz esté a menos de ~0.65 semitonos
+    if (currentTarget > -1000 && allowed (currentTarget) && std::abs (midi - (float) currentTarget) < 0.65f)
+        return currentTarget;
+
+    int best = (int) std::round (midi);
+    for (int d = 0; d <= 6; ++d)
+    {
+        const int lo = (int) std::floor (midi) - d, hi = (int) std::ceil (midi) + d;
+        const bool okLo = allowed (lo), okHi = allowed (hi);
+        if (okLo || okHi)
+        {
+            if (okLo && okHi) best = (midi - (float) lo) <= ((float) hi - midi) ? lo : hi;
+            else best = okLo ? lo : hi;
+            break;
+        }
+    }
+    currentTarget = best;
+    return best;
+}
+
+void PitchCorrector::placeGrain()
+{
+    const juce::int64 s = (juce::int64) std::llround (nextSynthMark);
+
+    // Marca de análisis más cercana a s
+    while (markSearch + 1 < marksWritten
+           && std::abs (markPos[(size_t) ((markSearch + 1) & markMask)] - s) <= std::abs (markPos[(size_t) (markSearch & markMask)] - s))
+        ++markSearch;
+
+    juce::int64 a = s;
+    int P = defaultPeriod;
+    if (markSearch < marksWritten && marksWritten > 0)
+    {
+        a = markPos[(size_t) (markSearch & markMask)];
+        P = markPeriod[(size_t) (markSearch & markMask)];
+    }
+    const bool voiced = periodAt (a) > 0.0f;
+
+    // Desplazamiento objetivo
+    float desired = 0.0f;
+    if (voiced && enabled)
+    {
+        const float midi = hzToMidi ((float) (sr / P), referenceHz);
+        const int target = chooseTarget (midi);
+        if (target > -1000)
+            desired = juce::jlimit (-6.0f, 6.0f, (float) target - midi);
+        meterIn = midi;
+        meterTarget = target > -1000 ? (float) target : midi;
+    }
+    else
+    {
+        meterIn = -1.0f;
+        meterTarget = -1.0f;
+        if (! voiced) currentTarget = -1000;
+    }
+
+    float ratio = std::pow (2.0f, shift / 12.0f);
+    const double spacing = juce::jmax (4.0, (double) P / ratio);
+
+    const float dt = (float) (spacing / sr);
+    const float alpha = retuneMs <= 0.5f ? 1.0f : 1.0f - std::exp (-dt * 1000.0f / retuneMs);
+    shift += (desired - shift) * alpha;
+    ratio = std::pow (2.0f, shift / 12.0f);
+    meterOut = voiced ? meterIn.load() + shift : -1.0f;
+
+    // Historial para la interfaz (alineado con la salida, un punto por hop)
+    if (s / hop != lastHistIndex)
+    {
+        lastHistIndex = s / hop;
+        const float pf = periodAt (a);
+        const float inMidi = pf > 0 ? hzToMidi ((float) (sr / pf), referenceHz) : -1.0f;
+        const int w = histWrite.load();
+        histIn[(size_t) w].store (inMidi);
+        histOut[(size_t) w].store (inMidi >= 0 ? inMidi + shift : -1.0f);
+        histWrite.store ((w + 1) % historySize);
+    }
+
+    // Grano de 2P con ventana Hann, normalizado por la densidad de solape
+    const float gain = 1.0f / ratio;
+    for (int k = -P; k < P; ++k)
+    {
+        const float w = 0.5f * (1.0f + std::cos (juce::MathConstants<float>::pi * (float) k / (float) P));
+        acc[(size_t) ((s + k) & bufMask)] += inMono[(size_t) ((a + k) & bufMask)] * w * gain;
+    }
+
+    nextSynthMark += (double) P / ratio;
+}
+
+void PitchCorrector::process (float* const* channels, int numChannels, int numSamples)
+{
+    if (fft == nullptr || numChannels <= 0)
+        return;
+
+    const int chans = juce::jmin (numChannels, 2);
+    const float monoGain = 1.0f / (float) chans;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float m = 0.0f;
+        for (int ch = 0; ch < chans; ++ch)
+        {
+            const float v = channels[ch][i];
+            dry[(size_t) ch][(size_t) (now & bufMask)] = v;
+            m += v;
+        }
+        inMono[(size_t) (now & bufMask)] = m * monoGain;
+        ++now;
+
+        if (now >= window && (now % hop) == 0)
+            analysePitch();
+
+        // Marcas de análisis hasta donde hay pista de tono
+        const juce::int64 trackLimit = (latestTrackIndex + 1) * hop;
+        while (nextAnalysisMark < trackLimit)
+        {
+            const float p = periodAt (nextAnalysisMark);
+            const int P = p > 0.0f ? juce::jlimit (minPeriod, maxPeriod, (int) std::lround (p)) : defaultPeriod;
+            markPos[(size_t) (marksWritten & markMask)] = nextAnalysisMark;
+            markPeriod[(size_t) (marksWritten & markMask)] = P;
+            ++marksWritten;
+            nextAnalysisMark += P;
+            if (marksWritten - markSearch > markSize - 16)
+                markSearch = marksWritten - markSize + 16;
+        }
+
+        // Tiempo de salida (retrasado 'latency')
+        const juce::int64 out = now - 1 - latency;
+        if (out < 0)
+        {
+            for (int ch = 0; ch < numChannels; ++ch) channels[ch][i] = 0.0f;
+            continue;
+        }
+
+        while (nextSynthMark - maxPeriod <= (double) out)
+            placeGrain();
+
+        const float wet = acc[(size_t) (out & bufMask)];
+        acc[(size_t) (out & bufMask)] = 0.0f;
+
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            const float d = dry[(size_t) juce::jmin (ch, chans - 1)][(size_t) (out & bufMask)];
+            channels[ch][i] = d * (1.0f - mix) + wet * mix;
+        }
+    }
+}
+
+int PitchCorrector::getHistory (float* in, float* out, int maxPoints) const
+{
+    const int n = juce::jmin (maxPoints, historySize);
+    const int w = histWrite.load();
+    for (int i = 0; i < n; ++i)
+    {
+        const int idx = (w - n + i + historySize) % historySize;
+        in[i] = histIn[(size_t) idx].load();
+        out[i] = histOut[(size_t) idx].load();
+    }
+    return n;
+}

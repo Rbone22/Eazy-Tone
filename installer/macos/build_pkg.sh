@@ -1,0 +1,63 @@
+#!/bin/bash
+# Crea el instalador .pkg de Eazy Tune para macOS.
+# Uso: build_pkg.sh <version> <ruta a EazyTune_artefacts/Release> <salida.pkg>
+set -euo pipefail
+
+VERSION="$1"
+ARTEFACTS="$2"
+OUTPUT="$3"
+WORK="$(mktemp -d)"
+
+make_component () {
+    local name="$1" bundle="$2" dest="$3" id="$4"
+    local root="$WORK/root-$name"
+    mkdir -p "$root$dest"
+    cp -R "$bundle" "$root$dest/"
+
+    # Evita que el instalador "reubique" el plugin en otra carpeta si ya existe una copia
+    pkgbuild --analyze --root "$root" "$WORK/$name.plist"
+    local count
+    count=$(/usr/libexec/PlistBuddy -c "Print" "$WORK/$name.plist" | grep -c "BundleIsRelocatable" || true)
+    for ((i = 0; i < count; i++)); do
+        /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$WORK/$name.plist"
+    done
+
+    pkgbuild --root "$root" --component-plist "$WORK/$name.plist" \
+             --identifier "$id" --version "$VERSION" --install-location / \
+             "$WORK/$name.pkg"
+}
+
+make_component vst3 "$ARTEFACTS/VST3/Eazy Tune.vst3" "/Library/Audio/Plug-Ins/VST3" "com.eazyaudio.eazytune.vst3"
+
+CHOICES='<choice id="vst3" title="VST3" description="FL Studio, Cubase, Ableton Live, Studio One, Reaper..."><pkg-ref id="com.eazyaudio.eazytune.vst3"/></choice>'
+OUTLINE='<line choice="vst3"/>'
+REFS='<pkg-ref id="com.eazyaudio.eazytune.vst3" version="'"$VERSION"'">vst3.pkg</pkg-ref>'
+
+if [ -d "$ARTEFACTS/AU/Eazy Tune.component" ]; then
+    make_component au "$ARTEFACTS/AU/Eazy Tune.component" "/Library/Audio/Plug-Ins/Components" "com.eazyaudio.eazytune.au"
+    CHOICES="$CHOICES"'<choice id="au" title="Audio Unit (AU)" description="Logic Pro, GarageBand, MainStage"><pkg-ref id="com.eazyaudio.eazytune.au"/></choice>'
+    OUTLINE="$OUTLINE"'<line choice="au"/>'
+    REFS="$REFS"'<pkg-ref id="com.eazyaudio.eazytune.au" version="'"$VERSION"'">au.pkg</pkg-ref>'
+fi
+
+if [ -d "$ARTEFACTS/AAX/Eazy Tune.aaxplugin" ]; then
+    make_component aax "$ARTEFACTS/AAX/Eazy Tune.aaxplugin" "/Library/Application Support/Avid/Audio/Plug-Ins" "com.eazyaudio.eazytune.aax"
+    CHOICES="$CHOICES"'<choice id="aax" title="AAX (Pro Tools)" description="Pro Tools"><pkg-ref id="com.eazyaudio.eazytune.aax"/></choice>'
+    OUTLINE="$OUTLINE"'<line choice="aax"/>'
+    REFS="$REFS"'<pkg-ref id="com.eazyaudio.eazytune.aax" version="'"$VERSION"'">aax.pkg</pkg-ref>'
+fi
+
+cat > "$WORK/distribution.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Eazy Tune $VERSION</title>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>$OUTLINE</choices-outline>
+    $CHOICES
+    $REFS
+</installer-gui-script>
+XML
+
+productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" "$OUTPUT"
+echo "Created $OUTPUT"
