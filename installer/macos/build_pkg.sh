@@ -47,6 +47,17 @@ if [ -d "$ARTEFACTS/AAX/Eazy Tune.aaxplugin" ]; then
     REFS="$REFS"'<pkg-ref id="com.eazyaudio.eazytune.aax" version="'"$VERSION"'">aax.pkg</pkg-ref>'
 fi
 
+# Guías de instalación en PDF (ES / EN)
+GUIDES="$(cd "$(dirname "$0")/../guide/pdf" && pwd)"
+DOCROOT="$WORK/root-docs/Library/Application Support/Eazy Audio/Eazy Tune"
+mkdir -p "$DOCROOT"
+cp "$GUIDES"/*.pdf "$DOCROOT/"
+pkgbuild --root "$WORK/root-docs" --identifier "com.eazyaudio.eazytune.docs" --version "$VERSION" \
+         --install-location / "$WORK/docs.pkg"
+CHOICES="$CHOICES"'<choice id="docs" title="Guías / Guides (PDF)" description="Guía de instalación en español e inglés"><pkg-ref id="com.eazyaudio.eazytune.docs"/></choice>'
+OUTLINE="$OUTLINE"'<line choice="docs"/>'
+REFS="$REFS"'<pkg-ref id="com.eazyaudio.eazytune.docs" version="'"$VERSION"'">docs.pkg</pkg-ref>'
+
 cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">

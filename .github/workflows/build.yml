@@ -138,6 +138,9 @@ jobs:
             cp -R "build/EazyTune_artefacts/Release/AAX/Eazy Tune.aaxplugin" dist/
           fi
           cp README.md dist/
+          cp installer/guide/pdf/*.pdf dist/
+          mkdir -p installer_out
+          cp installer/guide/pdf/*.pdf installer_out/
           cd dist
           if [ "$RUNNER_OS" == "Windows" ]; then
             7z a -tzip ../EazyTune-Windows-Plugins.zip .
@@ -160,5 +163,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            installer_out/*
+            installer_out/*.exe
+            installer_out/*.pkg
+            ${{ runner.os == 'Windows' && 'installer/guide/pdf/*.pdf' || '' }}
             EazyTune-*-Plugins.zip

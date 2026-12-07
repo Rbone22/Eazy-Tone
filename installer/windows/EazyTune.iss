@@ -55,6 +55,16 @@ Source: "{#BuildDir}\VST3\Eazy Tune.vst3\*"; DestDir: "{commoncf64}\VST3\Eazy Tu
 #ifdef WithAAX
 Source: "{#BuildDir}\AAX\Eazy Tune.aaxplugin\*"; DestDir: "{commoncf64}\Avid\Audio\Plug-Ins\Eazy Tune.aaxplugin"; Components: aax; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
+Source: "..\guide\pdf\EazyTune-Guia-de-instalacion-ES.pdf"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\guide\pdf\EazyTune-Installation-Guide-EN.pdf"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{commonprograms}\Eazy Audio\Eazy Tune - Guia de instalacion"; Filename: "{app}\EazyTune-Guia-de-instalacion-ES.pdf"; Languages: spanish
+Name: "{commonprograms}\Eazy Audio\Eazy Tune - Installation Guide"; Filename: "{app}\EazyTune-Installation-Guide-EN.pdf"; Languages: english
+
+[Run]
+Filename: "{app}\EazyTune-Guia-de-instalacion-ES.pdf"; Description: "Abrir la guia de instalacion (PDF)"; Flags: postinstall shellexec skipifsilent nowait; Languages: spanish
+Filename: "{app}\EazyTune-Installation-Guide-EN.pdf"; Description: "Open the installation guide (PDF)"; Flags: postinstall shellexec skipifsilent nowait; Languages: english
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{commoncf64}\VST3\Eazy Tune.vst3"

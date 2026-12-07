@@ -78,6 +78,8 @@ Si creas un tag `v1.0.0`, se publica una *Release* con todos los archivos.
 - **Windows**: abre `EazyTune-x.y.z-Windows-Setup.exe` (si sale *"Windows protegió su PC"*: **Más información → Ejecutar de todas formas**). Se instala en `C:\Program Files\Common Files\VST3\`.
 - **macOS**: abre `EazyTune-x.y.z-macOS-Installer.pkg` (si macOS lo bloquea: **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**). Se instala en `/Library/Audio/Plug-Ins/VST3/` y `/Library/Audio/Plug-Ins/Components/`.
 
+**Guías de instalación con imágenes (PDF)**: [Español](installer/guide/pdf/EazyTune-Guia-de-instalacion-ES.pdf) · [English](installer/guide/pdf/EazyTune-Installation-Guide-EN.pdf). También vienen junto al instalador, dentro del instalador (Windows: se abre al terminar y queda en el menú Inicio → *Eazy Audio*; Mac: `/Library/Application Support/Eazy Audio/Eazy Tune/`) y en el zip de archivos manuales. Para regenerarlas: `node installer/guide/build_guides.js tune <versión> docs/screenshot.png installer/guide/pdf`.
+
 Después vuelve a buscar plugins en tu DAW (FL Studio: *Options → Manage plugins → Find plugins*; Cubase: *Insert → Pitch Shift → Eazy Tune*; Logic: *Audio FX → Audio Units → Eazy Audio → Eazy Tune*).
 
 ## Pro Tools (AAX)
