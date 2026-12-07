@@ -97,6 +97,7 @@ private:
     juce::int64 noteStart = 0;
     float centreMidi = 0.0f;
     float lastF0 = 0.0f;
+    int octaveHold = 0;
     std::array<float, 3> recentF0 {};
 
     std::array<bool, 12> scale {};

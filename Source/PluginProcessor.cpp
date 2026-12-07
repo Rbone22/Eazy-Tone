@@ -33,7 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "retune", 1 }, "Retune Speed",
-        NormalisableRange<float> (0.0f, 400.0f, 1.0f, 0.4f), 10.0f,
+        NormalisableRange<float> (0.0f, 400.0f, 1.0f, 0.4f), 5.0f,
         AudioParameterFloatAttributes().withLabel ("ms")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " ms"; })));
 
@@ -45,7 +45,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
 
     layout.add (std::make_unique<AudioParameterFloat> (
         ParameterID { "humanize", 1 }, "Humanize",
-        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 20.0f,
+        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 15.0f,
         AudioParameterFloatAttributes().withLabel ("%")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " %"; })));
 
@@ -68,7 +68,7 @@ const std::vector<EazyTuneProcessor::Preset>& EazyTuneProcessor::getPresets()
 {
     static const std::vector<Preset> presets {
         { "Natural",       "Transparent correction for ballads and live vocals",       35.0f, 45.0f, 100.0f },
-        { "Pop Vocal",     "Modern, tight and polished pop tuning",                    10.0f, 20.0f, 100.0f },
+        { "Pop Vocal",     "Modern, tight and polished pop tuning",                     5.0f, 15.0f, 100.0f },
         { "Hard Tune",     "Classic robotic hard-tune effect (2000s R&B / hip-hop)",    0.0f,  0.0f, 100.0f },
         { "Melodic Trap",  "Fast, glassy tuning for melodic rap and trap",              3.0f, 10.0f, 100.0f },
         { "R&B Smooth",    "Smooth runs: fast on short notes, natural on long ones",   15.0f, 40.0f, 100.0f },

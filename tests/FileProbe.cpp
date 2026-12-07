@@ -1,5 +1,5 @@
 // Herramienta de desarrollo: pasa un archivo de voz por el detector de Eazy Tune y lista la nota detectada.
-// Uso: FileProbe voz.wav tipoDeVoz [salida.wav retuneMs humanize%] > notas.txt   (columnas: tiempo, midi detectado o -1)
+// Uso: FileProbe voz.wav tipoDeVoz [salida.wav retuneMs humanize% tonica escala] > notas.txt   (columnas: tiempo, midi detectado o -1)
 #include <cstdio>
 #include "PitchCorrector.h"
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -17,8 +17,14 @@ int main (int argc, char** argv)
     PitchCorrector pc;
     pc.setVoiceType (argc > 2 ? std::atoi (argv[2]) : 1);
     pc.prepare (r->sampleRate, 1);
-    std::array<bool, 12> chrom; chrom.fill (true);
-    pc.setScale (chrom);
+    std::array<bool, 12> sc; sc.fill (true);
+    if (argc > 7 && std::atoi (argv[7]) < 2)   // tónica (0-11) y escala (0 mayor, 1 menor, 2 cromática)
+    {
+        static const int maj[7] = { 0, 2, 4, 5, 7, 9, 11 }, mnr[7] = { 0, 2, 3, 5, 7, 8, 10 };
+        sc.fill (false);
+        for (int i = 0; i < 7; ++i) sc[(size_t) ((std::atoi (argv[6]) + (std::atoi (argv[7]) == 1 ? mnr[i] : maj[i])) % 12)] = true;
+    }
+    pc.setScale (sc);
     pc.setRetuneMs (argc > 4 ? (float) std::atof (argv[4]) : 0.0f);
     pc.setHumanize (argc > 5 ? (float) std::atof (argv[5]) / 100.0f : 0.0f);
     pc.setMix (1.0f);

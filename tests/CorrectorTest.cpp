@@ -167,6 +167,23 @@ int main()
         }
     }
 
+    // Salto real de octava (A3 -> A2 -> A3): la protección contra "voz rota" no debe impedirlo
+    {
+        const double sr = 48000.0;
+        const auto voice = makeVoice (sr, { { 0.8, 57.2 }, { 0.8, 45.2 }, { 0.8, 57.2 } }, { 57.2, 45.2, 57.2 }, 0.0);
+        int latency = 0;
+        const auto out = run (voice, sr, cMajor, 0.0f, latency);
+        const int seg = (int) (0.8 * sr);
+        for (int s = 0; s < 3; ++s)
+        {
+            const float exp = s == 1 ? 45.0f : 57.0f;
+            const float m = measureMidi (out, sr, s * seg + (int) (0.2 * sr), (int) (0.5 * sr));
+            const bool ok = std::abs (m - exp) * 100.0f < 10.0f;
+            failures += ok ? 0 : 1;
+            std::printf ("%s octave leap seg %d: out %.2f (target %.0f)\n", ok ? "ok  " : "FAIL", s, m, exp);
+        }
+    }
+
     // Sin escala (todo false): no corrige
     {
         const double sr = 44100.0;

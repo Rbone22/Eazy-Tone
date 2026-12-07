@@ -41,7 +41,7 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 | Preset | RETUNE | HUMANIZE | MIX | Sonido |
 |---|---|---|---|---|
 | **Natural** | 35 ms | 45 % | 100 % | Corrección transparente (baladas, directo) |
-| **Pop Vocal** | 10 ms | 20 % | 100 % | Pop moderno, afinado y pulido (por defecto) |
+| **Pop Vocal** | 5 ms | 15 % | 100 % | Pop moderno, afinado y pulido (por defecto) |
 | **Hard Tune** | 0 ms | 0 % | 100 % | Efecto robot clásico del R&B / hip-hop de los 2000 |
 | **Melodic Trap** | 3 ms | 10 % | 100 % | Rápido y "cristalino" para rap melódico / trap |
 | **R&B Smooth** | 15 ms | 40 % | 100 % | Melismas limpios: rápido en notas cortas, natural en las largas |

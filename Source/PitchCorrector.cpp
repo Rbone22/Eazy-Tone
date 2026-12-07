@@ -79,6 +79,7 @@ void PitchCorrector::reset()
     lastHistIndex = -1;
     currentTarget = -1000;
     lastF0 = 0.0f;
+    octaveHold = 0;
     recentF0.fill (0.0f);
     meterIn = meterTarget = meterOut = -1.0f;
 }
@@ -196,6 +197,32 @@ void PitchCorrector::analysePitch()
             }
         }
 
+        // Continuidad de octava: si la voz "se rompe" (fry/esfuerzo al subir) aparece un periodo doble
+        // o mitad del anterior; si el periodo anterior sigue siendo un buen candidato, se mantiene.
+        if (found > 0 && lastF0 > 0.0f)
+        {
+            auto localMin = [&] (float around)
+            {
+                const int lo = juce::jmax (minPeriod, (int) (around * 0.94f)), hi = juce::jmin (maxPeriod - 1, (int) (around * 1.06f) + 1);
+                int best = -1;
+                for (int t = lo; t <= hi; ++t)
+                    if (best < 0 || diff[(size_t) t] < diff[(size_t) best]) best = t;
+                return best;
+            };
+            const float r = (float) found / lastF0;
+            bool held = false;
+            if (r > 1.8f && r < 2.25f && octaveHold < 40)   // salto de octava abajo (máx. ~100 ms seguidos)
+            {
+                const int alt = localMin ((float) found * 0.5f);
+                if (alt > minPeriod && diff[(size_t) alt] < 0.4f)
+                {
+                    found = alt;
+                    held = true;
+                }
+            }
+            octaveHold = held ? octaveHold + 1 : 0;
+        }
+
         if (found > minPeriod && found < maxPeriod)
         {
             const float a = diff[(size_t) found - 1], b = diff[(size_t) found], c = diff[(size_t) found + 1];
@@ -204,6 +231,8 @@ void PitchCorrector::analysePitch()
             period = (float) found + off;
         }
     }
+
+    lastF0 = period;   // periodo de la trama anterior (0 = sin voz)
 
     // Mediana de 3 para quitar saltos de octava aislados
     recentF0[0] = recentF0[1];
