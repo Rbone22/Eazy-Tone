@@ -148,6 +148,21 @@ jobs:
             ditto -c -k . ../EazyTune-macOS-Plugins.zip
           fi
 
+      - name: Bundle installer + guides (one download per OS)
+        shell: bash
+        run: |
+          B="EazyTune-${{ steps.version.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "bundle/$B"
+          cp installer_out/*.exe installer_out/*.pkg "bundle/$B/" 2>/dev/null || true
+          cp installer/guide/pdf/*.pdf "bundle/$B/"
+          cd bundle
+          if [ "$RUNNER_OS" == "Windows" ]; then 7z a -tzip "../$B.zip" "$B"; else ditto -c -k --keepParent "$B" "../$B.zip"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EazyTune-${{ matrix.name }}-Download
+          path: EazyTune-*-${{ matrix.name }}.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: EazyTune-${{ matrix.name }}-Installer
@@ -162,8 +177,15 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          body: |
+            ## Descargar / Download
+
+            - **Windows** → `EazyTune-x.y.z-Windows.zip`
+            - **Mac** → `EazyTune-x.y.z-macOS.zip`
+
+            Descomprime el .zip: dentro está el instalador y la guía de instalación con imágenes en **español** e **inglés** (PDF). Lee la guía antes de instalar: explica qué hacer si Windows o macOS muestran un aviso.
+
+            Unzip it: inside you'll find the installer and the illustrated installation guide in **Spanish** and **English** (PDF). Read the guide first: it explains what to do if Windows or macOS shows a warning.
           files: |
-            installer_out/*.exe
-            installer_out/*.pkg
-            ${{ runner.os == 'Windows' && 'installer/guide/pdf/*.pdf' || '' }}
+            EazyTune-*-${{ matrix.name }}.zip
             EazyTune-*-Plugins.zip
