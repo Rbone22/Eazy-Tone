@@ -16,6 +16,7 @@ EazyTuneProcessor::EazyTuneProcessor()
     keyParam    = apvts.getRawParameterValue ("key");
     scaleParam  = apvts.getRawParameterValue ("scale");
     linkParam   = apvts.getRawParameterValue ("link");
+    trialLocked = EazyTrial::isLocked ("eazytune"); // versión de prueba: se lee una vez, fuera del hilo de audio
 
     startTimerHz (10);
 }
@@ -198,7 +199,7 @@ void EazyTuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         return;
 
     const auto k = getKeyState();
-    const bool active = activeParam->load() > 0.5f;
+    const bool active = activeParam->load() > 0.5f && ! trialLocked; // prueba terminada: solo audio original
 
     corrector.setScale (scaleMask (k.tonic, k.scale));
     corrector.setReferenceHz (k.referenceHz);

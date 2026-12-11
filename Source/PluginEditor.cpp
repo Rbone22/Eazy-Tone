@@ -1049,10 +1049,13 @@ void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
 
 //==============================================================================
 EazyTuneEditor::EazyTuneEditor (EazyTuneProcessor& p)
-    : AudioProcessorEditor (p), panel ((loadThemePreference(), p))
+    : AudioProcessorEditor (p), panel ((loadThemePreference(), p)),
+      trialOverlay ("eazytune", "Eazy Tune", { 272.0f, 20.0f, 156.0f, 22.0f }, theme().pink)
 {
     addAndMakeVisible (panel);
     panel.setSize (EazyTunePanel::baseWidth, EazyTunePanel::baseHeight);
+    panel.addChildComponent (trialOverlay);
+    trialOverlay.setBounds (panel.getLocalBounds());
 
     setResizable (true, true);
     setResizeLimits (EazyTunePanel::baseWidth * 3 / 4, EazyTunePanel::baseHeight * 3 / 4,

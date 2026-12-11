@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PitchCorrector.h"
 #include "EazyLink.h"
+#include "EazyTrial.h"
 
 class EazyTuneProcessor : public juce::AudioProcessor, private juce::Timer
 {
@@ -75,6 +76,7 @@ private:
 
     PitchCorrector corrector;
     EazyLink::Connection link;
+    bool trialLocked = false;
 
     std::atomic<int> linkedTonic { 0 }, linkedMinor { 0 };
     std::atomic<float> linkedTuning { 0.0f }, linkedBpm { 0.0f };

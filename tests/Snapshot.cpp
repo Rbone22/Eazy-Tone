@@ -22,6 +22,15 @@ int main (int argc, char** argv)
         c.write (1, d);
     }
 
+   #if EAZY_TRIAL
+    // Prueba de la versión trial: TRIAL_AGE_DAYS=N simula que la prueba empezó hace N días
+    if (auto* age = std::getenv ("TRIAL_AGE_DAYS"))
+    {
+        const auto start = juce::Time::currentTimeMillis() - (juce::int64) (std::atof (age) * 86400000.0);
+        for (auto& f : EazyTrial::detail::files ("eazytune"))
+            EazyTrial::detail::write (f, "eazytune", start, start);
+    }
+   #endif
     EazyTuneProcessor proc;
     proc.prepareToPlay (48000.0, 512);
     if (! link && ! listen)

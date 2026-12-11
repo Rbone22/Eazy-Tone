@@ -8,6 +8,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "EazyLookAndFeel.h"
+#include "EazyLink.h"
 
 namespace
 {
@@ -54,6 +55,9 @@ int main (int argc, char** argv)
     std::mt19937 rng (5);
     std::normal_distribution<double> nrm (0.0, 1.0);
     std::vector<float> voice;
+    // VOICE_DELAY=s: la voz empieza tras s segundos de silencio
+    if (auto* vd = std::getenv ("VOICE_DELAY"))
+        voice.resize ((size_t) (std::atof (vd) * sr), 0.0f);
     double phase = 0, vibPh = 0, prev = 60.0, jit = 0;
     double t0 = 0;
     for (int loop = 0; t0 < seconds + 1.0; ++loop)
@@ -98,8 +102,31 @@ int main (int argc, char** argv)
     const bool bench = std::getenv ("BENCH") != nullptr;
     juce::int64 dspTicks = 0, paintTicks[2] = { 0, 0 };
     int dspBlocks = 0, paints = 0;
+    // LINKKEY="tónica,menor,segundo": simula Eazy Keys enviando el tono por LINK A a partir de ese segundo
+    // BYPASS_UNTIL=s: TUNE apagado hasta ese segundo (para el antes / después)
+    int linkTonic = -1, linkMinor = 0; double linkAt = 0;
+    if (auto* lk = std::getenv ("LINKKEY"))
+    {
+        auto parts = juce::StringArray::fromTokens (lk, ",", "");
+        linkTonic = parts[0].getIntValue(); linkMinor = parts[1].getIntValue(); linkAt = parts[2].getDoubleValue();
+        if (auto* p = proc.apvts.getParameter ("link")) p->setValueNotifyingHost (p->convertTo0to1 (1.0f));
+    }
+    const double bypassUntil = std::getenv ("BYPASS_UNTIL") ? std::atof (std::getenv ("BYPASS_UNTIL")) : -1.0;
+    EazyLink::Connection linkSender;
     for (int f = 0; f < frames; ++f)
     {
+        const double now = (double) f / fps;
+        if (linkTonic >= 0)
+        {
+            EazyLink::Data d;
+            d.valid = now >= linkAt;
+            d.tonic = linkTonic; d.minor = linkMinor != 0; d.confidence = 0.95f; d.bpm = 128.0f;
+            d.timeMs = juce::Time::currentTimeMillis();
+            linkSender.write (1, d);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+        }
+        if (bypassUntil > 0)
+            if (auto* p = proc.apvts.getParameter ("active")) p->setValueNotifyingHost (now >= bypassUntil ? 1.0f : 0.0f);
         blockAcc += blocksPerFrame;
         while (blockAcc >= 1.0)
         {
