@@ -128,7 +128,7 @@ int main (int argc, char** argv)
 
         // Recorre las notas: en la zona estable (de 150 ms tras el inicio hasta 50 ms antes del final)
         double sumErr2 = 0.0; int nErr = 0, lagWrong = 0, lagTotal = 0, flicker = 0, octave = 0, nNotes = 0;
-        double sumSpread = 0.0;
+        double sumSpread = 0.0, sumSlope = 0.0; int nSlope = 0;
         int pos = 0;
         for (auto& nt : melody)
         {
@@ -164,6 +164,20 @@ int main (int argc, char** argv)
                 cents.push_back ((m - target) * 100.0);
             }
             flicker += changes;
+            // Brusquedad de la transición: velocidad máxima del tono de salida (semitonos/s) al entrar en la nota
+            {
+                double prev = -1, mx = 0;
+                for (int p = pos - (int) (0.03 * sr); p + 1024 < pos + (int) (0.2 * sr); p += 96)
+                {
+                    if (p < 0) continue;
+                    const float hz = PitchCorrector::detectPitch (out.data() + p, 1024, sr, 70.0f, 1000.0f, 0.15f);
+                    if (hz <= 0) { prev = -1; continue; }
+                    const double m = 69.0 + 12.0 * std::log2 (hz / 440.0);
+                    if (prev > 0 && std::abs (m - prev) < 3.0) mx = std::max (mx, std::abs (m - prev) * sr / 96.0);
+                    prev = m;
+                }
+                sumSlope += mx; ++nSlope;
+            }
             for (int p = pos + (int) (0.07 * sr); p + 1024 < pos + (int) (0.15 * sr); p += 128)
             {
                 const float hz = PitchCorrector::detectPitch (out.data() + p, 1024, sr, 70.0f, 1000.0f, 0.15f);
@@ -184,10 +198,10 @@ int main (int argc, char** argv)
             }
             pos += len;
         }
-        std::printf ("%-15s  rms error %5.1f c   avg spread %5.1f c   note flicker %3d   octave/glitch frames %3d   late notes %4.1f %%   latency %.1f ms\n",
-                     c.name, std::sqrt (sumErr2 / juce::jmax (1, nErr)), sumSpread / juce::jmax (1, nNotes), flicker, octave, 100.0 * lagWrong / juce::jmax (1, lagTotal), latency * 1000.0 / sr);
+        std::printf ("%-15s  rms error %5.1f c   avg spread %5.1f c   note flicker %3d   octave/glitch frames %3d   late notes %4.1f %%   jump speed %5.0f st/s   latency %.1f ms\n",
+                     c.name, std::sqrt (sumErr2 / juce::jmax (1, nErr)), sumSpread / juce::jmax (1, nNotes), flicker, octave, 100.0 * lagWrong / juce::jmax (1, lagTotal), sumSlope / juce::jmax (1, nSlope), latency * 1000.0 / sr);
 
-        if (argc > 1 && c.retune == 0.0f)
+        if (argc > 1 && (int) (&c - cfgs) == (std::getenv ("WAVCFG") ? std::atoi (std::getenv ("WAVCFG")) : 0))
         {
             juce::WavAudioFormat wav;
             juce::File f { juce::String (argv[1]) };

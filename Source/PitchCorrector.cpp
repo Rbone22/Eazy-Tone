@@ -389,6 +389,18 @@ void PitchCorrector::placeGrain()
         // sola voz: no se mezcla la original con la afinada (eso daba un efecto de voz doblada).
         if (target > -1000)
             desired = juce::jlimit (-6.0f, 6.0f, (float) target - measured) * mix;
+
+        // Transiciones naturales: al empezar una nota la corrección entra poco a poco (curva suave) en
+        // lugar de "engancharse" de golpe, así se conserva el deslizamiento natural entre notas y no
+        // suena robótico. En Hard Tune (RETUNE 0 ms) no se toca: ahí el salto seco es el efecto buscado.
+        if (target > -1000 && retuneMs > 0.5f)
+        {
+            const float glideMs = juce::jmin (90.0f, 35.0f + retuneMs);
+            float trans = juce::jlimit (0.0f, 1.0f, heldMs / glideMs);
+            trans = trans * trans * (3.0f - 2.0f * trans);
+            desired *= 0.35f + 0.65f * trans;
+            effRetune = juce::jmax (effRetune, retuneMs + 0.6f * glideMs * (1.0f - trans));
+        }
         meterIn = midi;
         meterTarget = target > -1000 ? (float) target : midi;
     }
