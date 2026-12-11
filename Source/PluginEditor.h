@@ -76,6 +76,7 @@ private:
     juce::TextButton linkButton { "LINK A" }, prevPreset { "<" }, nextPreset { ">" }, presetButton { "PRESET" },
                      prevVoice { "<" }, nextVoice { ">" }, voiceButton { "Alto/Tenor" };
     ThemeSelector themeSelector;
+    juce::TextButton lowLatButton { "LOW LATENCY" };
 
     juce::AudioProcessorValueTreeState::SliderAttachment retuneAttachment, humanizeAttachment, mixAttachment;
     juce::AudioProcessorValueTreeState::ButtonAttachment activeAttachment;

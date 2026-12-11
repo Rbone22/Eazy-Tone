@@ -33,6 +33,10 @@ public:
     void setVoiceType (int type) noexcept      { pendingVoiceType = juce::jlimit (0, 3, type); }
     int getVoiceType() const noexcept          { return voiceType; }
     static juce::Range<float> voiceRangeHz (int type);
+    /** Baja latencia (para grabar escuchándote): granos más cortos y la última nota detectada, ~8 ms en
+        voces medias en vez de ~35 ms. Calidad algo menor en voces muy graves. Se aplica en process(). */
+    void setLowLatency (bool on) noexcept      { pendingLowLatency = on; }
+    bool isLowLatency() const noexcept         { return lowLatency; }
     void setHumanize (float amount) noexcept   { humanize = juce::jlimit (0.0f, 1.0f, amount); }
     void setMix (float m) noexcept             { mix = juce::jlimit (0.0f, 1.0f, m); }
     void setReferenceHz (float a4) noexcept    { referenceHz = juce::jlimit (400.0f, 480.0f, a4); }
@@ -65,6 +69,9 @@ private:
     int numCh = 2;
     int voiceType = 1;
     std::atomic<int> pendingVoiceType { 1 };
+    bool lowLatency = false;
+    std::atomic<bool> pendingLowLatency { false };
+    int llHalf = 192;                    // mitad del grano máximo en baja latencia (muestras)
     int window = 1024, hop = 128, maxPeriod = 512, minPeriod = 40, defaultPeriod = 220, latency = 1536;
 
     // Búferes circulares

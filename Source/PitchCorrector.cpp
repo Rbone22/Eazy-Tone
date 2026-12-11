@@ -37,6 +37,7 @@ void PitchCorrector::prepare (double sampleRate, int numChannels)
     for (auto& h : histIn) h.store (-1.0f);
     for (auto& h : histOut) h.store (-1.0f);
 
+    lowLatency = pendingLowLatency.load();
     applyVoiceType (pendingVoiceType.load());
 }
 
@@ -61,6 +62,14 @@ void PitchCorrector::applyVoiceType (int type)
     window = maxPeriod + compare;
     defaultPeriod = (int) (sr / std::sqrt (range.getStart() * range.getEnd()));
     latency = window / 2 + 2 * maxPeriod;
+    if (lowLatency)
+    {
+        // Grano limitado a +-llHalf: con el solape trapezoidal cubre periodos de hasta 2*llHalf
+        // (Alto/Tenor: >= 125 Hz). Latencia fija = 2 * llHalf.
+        const float minHz = type == 0 ? 150.0f : type == 2 ? 80.0f : type == 3 ? 110.0f : 125.0f;
+        llHalf = juce::jmax (16, (int) std::ceil (sr / (2.0 * minHz)));
+        latency = 2 * llHalf + 2;
+    }
     reset();
 }
 
@@ -403,17 +412,35 @@ void PitchCorrector::placeGrain()
         histWrite.store ((w + 1) % historySize);
     }
 
-    // Grano de 2P con ventana Hann, normalizado por la densidad de solape
-    const float gain = 1.0f / ratio;
-    for (int k = -P; k < P; ++k)
+    // Grano de 2P con ventana Hann, normalizado por la densidad de solape.
+    // Baja latencia: grano de como mucho +-llHalf. Si la separación entre granos es mayor que medio grano,
+    // ventana trapezoidal cuyas rampas se solapan justo con las del grano vecino (suma constante).
+    const double synthSpacing = (double) Pf / ratio;
+    int G = P;
+    float gain = 1.0f / ratio, ramp = (float) P;
+    if (lowLatency && P > llHalf)
     {
-        const float w = 0.5f * (1.0f + std::cos (juce::MathConstants<float>::pi * (float) k / (float) P));
+        G = llHalf;
+        const float S = (float) synthSpacing;
+        if (S <= (float) G) { gain = S / (float) G; ramp = (float) G; }
+        else { gain = 1.0f; ramp = juce::jmax (0.3f * (float) G, 2.0f * (float) G - S); }
+    }
+    for (int k = -G; k < G; ++k)
+    {
+        float w;
+        if (ramp >= (float) G)
+            w = 0.5f * (1.0f + std::cos (juce::MathConstants<float>::pi * (float) k / (float) G));
+        else
+        {
+            const float d = (float) G - std::abs ((float) k);   // distancia al borde del grano
+            w = d >= ramp ? 1.0f : 0.5f * (1.0f - std::cos (juce::MathConstants<float>::pi * d / ramp));
+        }
         // Lectura con interpolación lineal en la posición fraccional de la marca
         const float x0 = inMono[(size_t) ((a + k) & bufMask)], x1 = inMono[(size_t) ((a + k + 1) & bufMask)];
         acc[(size_t) ((s + k) & bufMask)] += (x0 + (x1 - x0) * aFrac) * w * gain;
     }
 
-    nextSynthMark += (double) Pf / ratio;
+    nextSynthMark += synthSpacing;
 }
 
 void PitchCorrector::process (float* const* channels, int numChannels, int numSamples)
@@ -421,8 +448,11 @@ void PitchCorrector::process (float* const* channels, int numChannels, int numSa
     if (fft == nullptr || numChannels <= 0)
         return;
 
-    if (pendingVoiceType.load() != voiceType)
+    if (pendingVoiceType.load() != voiceType || pendingLowLatency.load() != lowLatency)
+    {
+        lowLatency = pendingLowLatency.load();
         applyVoiceType (pendingVoiceType.load());
+    }
 
     const int chans = juce::jmin (numChannels, 2);
     const float monoGain = 1.0f / (float) chans;
@@ -443,7 +473,8 @@ void PitchCorrector::process (float* const* channels, int numChannels, int numSa
             analysePitch();
 
         // Marcas de análisis hasta donde hay pista de tono
-        const double trackLimit = (double) ((latestTrackIndex + 1) * hop);
+        // En baja latencia las marcas llegan hasta casi "ahora" (con el último periodo detectado)
+        const double trackLimit = lowLatency ? (double) (now - llHalf) : (double) ((latestTrackIndex + 1) * hop);
         while (nextAnalysisMark < trackLimit)
         {
             const float p = periodAt ((juce::int64) nextAnalysisMark);
@@ -465,7 +496,8 @@ void PitchCorrector::process (float* const* channels, int numChannels, int numSa
             continue;
         }
 
-        while (nextSynthMark - maxPeriod <= (double) out)
+        const int lookahead = lowLatency ? llHalf : maxPeriod;
+        while (nextSynthMark - lookahead <= (double) out)
             placeGrain();
 
         const float wet = acc[(size_t) (out & bufMask)];

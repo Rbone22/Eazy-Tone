@@ -12,6 +12,7 @@ EazyTuneProcessor::EazyTuneProcessor()
     mixParam    = apvts.getRawParameterValue ("mix");
     humanizeParam = apvts.getRawParameterValue ("humanize");
     voiceParam  = apvts.getRawParameterValue ("voice");
+    lowLatParam = apvts.getRawParameterValue ("lowlat");
     keyParam    = apvts.getRawParameterValue ("key");
     scaleParam  = apvts.getRawParameterValue ("scale");
     linkParam   = apvts.getRawParameterValue ("link");
@@ -48,6 +49,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout EazyTuneProcessor::createLay
         NormalisableRange<float> (0.0f, 100.0f, 1.0f), 15.0f,
         AudioParameterFloatAttributes().withLabel ("%")
             .withStringFromValueFunction ([] (float v, int) { return String ((int) v) + " %"; })));
+
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "lowlat", 1 }, "Low Latency", false));
 
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "voice", 1 }, "Voice Type",
         StringArray { "Soprano", "Alto/Tenor", "Low Male", "Instrument" }, 1));
@@ -179,6 +182,7 @@ void EazyTuneProcessor::timerCallback()
 void EazyTuneProcessor::prepareToPlay (double sampleRate, int)
 {
     corrector.setVoiceType ((int) voiceParam->load());
+    corrector.setLowLatency (lowLatParam->load() > 0.5f);
     corrector.prepare (sampleRate, juce::jmax (1, getTotalNumInputChannels()));
     setLatencySamples (corrector.getLatencySamples());
 }
@@ -205,6 +209,7 @@ void EazyTuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     corrector.setMix (active ? mixParam->load() / 100.0f : 0.0f);
 
     corrector.setVoiceType ((int) voiceParam->load());
+    corrector.setLowLatency (lowLatParam->load() > 0.5f);
     // Nivel de la voz de entrada (para la animación de la interfaz)
     {
         float peak = 0.0f;

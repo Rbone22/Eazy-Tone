@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
-project(EazyTune VERSION 1.2.0 LANGUAGES C CXX)
+project(EazyTune VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -93,13 +93,13 @@ if(EAZYTUNE_BUILD_SNAPSHOT)
     target_sources(Snapshot PRIVATE tests/Snapshot.cpp ${EAZYTUNE_SOURCES})
     target_include_directories(Snapshot PRIVATE Source)
     target_compile_definitions(Snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
-        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.2.0")
+        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.3.0")
     target_link_libraries(Snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 
     juce_add_console_app(Demo PRODUCT_NAME "Demo")
     target_sources(Demo PRIVATE tests/Demo.cpp ${EAZYTUNE_SOURCES})
     target_include_directories(Demo PRIVATE Source)
     target_compile_definitions(Demo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
-        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.2.0")
+        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.3.0")
     target_link_libraries(Demo PRIVATE juce::juce_audio_formats juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()

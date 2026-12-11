@@ -293,8 +293,13 @@ EazyTunePanel::EazyTunePanel (EazyTuneProcessor& p)
     for (auto* b : { &majorButton, &minorButton, &chromButton, &prevKey, &nextKey })
         b->getProperties().set ("dark", true);
 
+    lowLatButton.getProperties().set ("dark", true);
+    lowLatButton.onClick = [&s] { setParam (s, "lowlat", s.getRawParameterValue ("lowlat")->load() > 0.5f ? 0.0f : 1.0f); };
+    lowLatButton.setTooltip (CharPointer_UTF8 ("BAJA LATENCIA: para grabar escuchándote en vivo (~8 ms en voces medias en vez de ~35 ms).\n"
+                                               "Apágalo para mezclar: la calidad es un poco mejor, sobre todo en voces graves."));
+
     for (auto* c : std::initializer_list<Component*> { &retuneKnob, &humanizeKnob, &mixKnob, &activeButton, &prevPreset, &nextPreset, &presetButton, &prevVoice, &nextVoice, &voiceButton, &prevKey, &nextKey,
-                                                       &majorButton, &minorButton, &chromButton, &linkButton, &themeSelector })
+                                                       &majorButton, &minorButton, &chromButton, &linkButton, &themeSelector, &lowLatButton })
         addAndMakeVisible (c);
 
     keyState = processor.getKeyState();
@@ -341,7 +346,8 @@ void EazyTunePanel::resized()
     nextVoice.setBounds (voiceRow.removeFromRight (26.0f).toNearestInt());
     voiceButton.setBounds (voiceRow.reduced (4.0f, 0.0f).toNearestInt());
 
-    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 438.0f }).toNearestInt());
+    themeSelector.setBounds (Rectangle<float> (side.getWidth() - 20.0f, 26.0f).withCentre ({ side.getCentreX(), 430.0f }).toNearestInt());
+    lowLatButton.setBounds (Rectangle<float> (side.getWidth() - 36.0f, 22.0f).withCentre ({ side.getCentreX(), 458.0f }).toNearestInt());
 }
 
 void EazyTunePanel::updateButtons()
@@ -362,6 +368,12 @@ void EazyTunePanel::updateButtons()
     if (processor.isPresetModified()) presetName += " *";
     if (presetButton.getButtonText() != presetName)
         presetButton.setButtonText (presetName);
+
+    const bool ll = processor.apvts.getRawParameterValue ("lowlat")->load() > 0.5f;
+    lowLatButton.getProperties().set ("active", ll);
+    const String llText = ll ? "LOW LATENCY  ON" : "LOW LATENCY  OFF";
+    if (lowLatButton.getButtonText() != llText)
+        lowLatButton.setButtonText (llText);
 
     static const char* voiceNames[] = { "Soprano", "Alto/Tenor", "Low Male", "Instrument" };
     const String vName = voiceNames[jlimit (0, 3, (int) processor.apvts.getRawParameterValue ("voice")->load())];
@@ -434,7 +446,8 @@ void EazyTunePanel::timerCallback()
     const int pi = processor.getPresetIndex();
     const auto stateKey = String (keyState.tonic) + "|" + String (keyState.scale) + "|" + String ((int) keyState.linked) + "|" + String (keyState.channel) + "|"
                         + String ((int) keyState.status) + "|" + String (keyState.referenceHz, 1) + "|" + String (keyState.linkedBpm, 1) + "|"
-                        + String (pi) + "|" + String ((int) processor.isPresetModified()) + "|" + String (processor.getLatencyMs(), 1) + "|" + String (getThemeIndex());
+                        + String (pi) + "|" + String ((int) processor.isPresetModified()) + "|" + String (processor.getLatencyMs(), 1) + "|" + String (getThemeIndex())
+                        + "|" + String (processor.apvts.getRawParameterValue ("lowlat")->load());
     if (stateKey != lastStateKey)
     {
         lastStateKey = stateKey;
@@ -1007,8 +1020,8 @@ void EazyTunePanel::drawSideBackground (Graphics& g, Rectangle<float> r)
     drawText (g, "TUNE", { r.getX(), 158.0f, r.getWidth(), 12.0f }, theme().sideText.withAlpha (0.7f), EazyLookAndFeel::font (9.0f, true, 0.2f));
     drawText (g, "PRESET", { r.getX(), 276.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.85f), sectionFont);
     drawText (g, "VOICE", { r.getX(), 366.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.85f), sectionFont);
-    drawText (g, "EAZY AUDIO", { r.getX(), 488.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.6f), EazyLookAndFeel::font (10.0f, true, 0.3f));
-    drawText (g, "v" JucePlugin_VersionString, { r.getX(), 502.0f, r.getWidth(), 12.0f }, theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
+    drawText (g, "EAZY AUDIO", { r.getX(), 491.0f, r.getWidth(), 14.0f }, theme().sideText.withAlpha (0.6f), EazyLookAndFeel::font (10.0f, true, 0.3f));
+    drawText (g, "v" JucePlugin_VersionString, { r.getX(), 505.0f, r.getWidth(), 12.0f }, theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
 }
 
 void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
@@ -1029,8 +1042,9 @@ void EazyTunePanel::drawSidePanel (Graphics& g, Rectangle<float> r)
     g.setFont (EazyLookAndFeel::font (9.0f));
     g.drawFittedText (desc, Rectangle<float> (r.getX() + 12.0f, 324.0f, r.getWidth() - 24.0f, 30.0f).toNearestInt(), Justification::centredTop, 2, 1.0f);
 
-    drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), 468.0f, r.getWidth(), 12.0f },
-              theme().sideText.withAlpha (0.35f), EazyLookAndFeel::font (9.0f));
+    drawText (g, "latency " + String (processor.getLatencyMs(), 1) + " ms", { r.getX(), 471.0f, r.getWidth(), 12.0f },
+              theme().sideText.withAlpha (0.4f), EazyLookAndFeel::font (9.0f));
+
 }
 
 //==============================================================================

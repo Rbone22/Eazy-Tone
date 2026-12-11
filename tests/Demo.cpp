@@ -40,6 +40,8 @@ int main (int argc, char** argv)
     proc.prepareToPlay (sr, block);
     if (auto* p = proc.apvts.getParameter ("link")) p->setValueNotifyingHost (0.0f);
     proc.applyPreset (preset);
+    if (std::getenv ("LL"))
+        if (auto* p = proc.apvts.getParameter ("lowlat")) p->setValueNotifyingHost (1.0f);
 
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     setTheme (themeIdx);

@@ -48,10 +48,11 @@ static float measureMidi (const std::vector<float>& x, double sr, int start, int
     return vals[vals.size() / 2];
 }
 
-static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f, int voiceType = 1)
+static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f, int voiceType = 1, bool lowLatency = false)
 {
     PitchCorrector pc;
     pc.setVoiceType (voiceType);
+    pc.setLowLatency (lowLatency);
     pc.prepare (sr, 1);
     pc.setScale (scale);
     pc.setRetuneMs (retuneMs);
@@ -233,6 +234,25 @@ int main()
         const bool okShort = worst < 15.0f;
         failures += okShort ? 0 : 1;
         std::printf ("%s humanize short notes: worst error %.1f c\n", okShort ? "ok  " : "FAIL", worst);
+    }
+
+    // Baja latencia: voces medias (G3 a E5) a 44.1/48/96 kHz, latencia ~8 ms
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto voice = makeVoice (sr, { { 1.5, 55.35 }, { 1.5, 59.60 }, { 1.5, 64.45 }, { 1.5, 76.3 } }, { 55.35, 59.60, 64.45, 76.3 }, 12.0);
+        int latency = 0;
+        const auto out = run (voice, sr, cMajor, 0.0f, latency, 0.0f, 1, true);
+        const int seg = (int) (1.5 * sr);
+        const double expected[4] = { 55.0, 60.0, 64.0, 76.0 };
+        for (int s = 0; s < 4; ++s)
+        {
+            const float outM = measureMidi (out, sr, s * seg + seg / 4, seg / 2);
+            const float err = (outM - (float) expected[s]) * 100.0f;
+            const bool ok = std::abs (err) < 12.0f && latency * 1000.0 / sr < 10.0;
+            failures += ok ? 0 : 1;
+            std::printf ("%s low latency sr %6.0f seg %d: out %6.2f (target %.0f, error %+5.1f c)  latency %.1f ms\n",
+                         ok ? "ok  " : "FAIL", sr, s, outM, expected[s], err, latency * 1000.0 / sr);
+        }
     }
 
     // Enlace: escribir y leer un canal

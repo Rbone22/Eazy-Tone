@@ -16,23 +16,24 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 
 - Hay 4 canales (**A, B, C, D**): por ejemplo, dos proyectos o dos beats a la vez con canales distintos.
 - Si cierras Eazy Keys, Eazy Tune mantiene la última tonalidad y muestra *waiting for Eazy Keys*.
-- **LINK OFF** = eliges la tonalidad a mano con **< >** y **MAJOR / MINOR / CHROM**.
+- **LINK OFF** = eliges la tonalidad a mano con **< >** y **MAJ / MIN / CHR**.
 - La conexión funciona entre plugins del mismo ordenador (también entre DAWs distintos). En hosts con *sandbox* (p. ej. GarageBand) puede no funcionar: usa el modo manual.
 
 ## Controles
 
 | Control | Función |
 |---|---|
-| **NOTE** | Nota a la que se está afinando la voz y medidor de cents: punto rosa = voz original, punto blanco = voz corregida. |
-| **PITCH** | Gráfica en tiempo real: línea fina = voz original, línea gruesa = voz corregida, con las notas de la escala marcadas. |
+| **Orbe** | La nota a la que se afina tu voz. Se mueve con tu voz y se ilumina cuando la nota queda afinada. El anillo va de -50 a +50 cents: punto rosa = tu voz, punto de color = voz corregida; el arco entre los dos es cuánto se corrige. Las partículas giran más rápido cuanto más rápido es el RETUNE. |
+| **PITCH** | Gráfica en tiempo real: línea fina = voz original, línea gruesa = voz corregida; el carril de la nota actual se ilumina. |
 | **LINK** | Canal de Eazy Keys que se sigue (A–D) u **OFF** para modo manual. |
-| **KEY** | Tónica y escala (Mayor, Menor o **CHROM** = cromática, todas las notas). Teclado con las notas permitidas. Se bloquea mientras está LINKED. |
+| **KEY** | Tónica y escala (Mayor, Menor o **CHR** = cromática, todas las notas). Teclado con las notas permitidas. Se bloquea mientras está LINKED. |
 | **PRESET** | Estilos de voz listos para usar (ver abajo). `*` = has cambiado algún control del preset. |
 | **RETUNE** | Velocidad de corrección: **0 ms** = efecto robot / hard-tune, **10–30 ms** = moderno, **40–100 ms** = natural, **>100 ms** = sutil. |
 | **HUMANIZE** | En notas largas conserva tu vibrato y expresión pero deja el **centro de la nota exactamente afinado**; las notas cortas se afinan con RETUNE. **0 %** = todo corregido al 100 % (robot puro). |
 | **VOICE** | Tipo de voz, como en Auto-Tune: **Soprano** (150–1200 Hz, voces agudas, latencia 22 ms), **Alto/Tenor** (85–900 Hz, la mayoría, 35 ms), **Low Male** (60–500 Hz, voces graves, 47 ms), **Instrument** (58–1200 Hz). Elegir bien el rango evita saltos de octava y mejora la precisión. |
 | **MIX** | Perilla grande: **0 % = ORIGINAL** (tu voz sin tocar), **100 % = AFINADA**, en medio = **MEZCLA**. Doble clic = 100 %. |
-| **Piano** (abajo) | Teclado animado de 3 octavas: notas **en la escala** (color), **fuera** de la escala (gris con raya), **tónica** (acento), la **nota afinada** se ilumina y la flecha ▼ sigue **tu voz** en tiempo real. Se desplaza solo hacia la zona donde cantas. |
+| **Piano** (abajo) | Teclado animado de 3 octavas: notas **en la escala** (color), **fuera** de la escala (gris con raya), **tónica** (acento), la **nota afinada** se ilumina y la flecha ▼ sigue **tu voz**. **Mapa de calor**: las notas que más cantas se llenan de color desde abajo y se enfrían poco a poco. |
+| **LOW LATENCY** | Modo de baja latencia para grabar escuchándote en vivo (≈ 8 ms en voces medias). Usa granos más cortos y la última nota detectada; apágalo para mezclar. |
 | **TUNE** | Enciende / apaga la corrección (automatizable). |
 | **Temas** | **Blush**, **Midnight**, **Aurora** o **Copper** (compartido con Eazy Keys). |
 
@@ -50,11 +51,15 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 
 Elige el preset con **< >** o haciendo clic en el nombre. También aparecen como *programas* en el menú de presets de tu DAW. Para el efecto robot más marcado usa **Hard Tune** y la escala correcta (con LINK es automático).
 
+## Estabilizador de nota
+
+Si la voz queda entre dos notas de la escala o tiene mucho vibrato, Eazy Tune no salta de una nota a otra: elige la nota según el **centro** de la voz y solo cambia cuando ese centro se mueve de verdad. No añade latencia y los cambios rápidos de nota siguen siendo inmediatos.
+
 ## Consejos
 
 - Úsalo en una pista de **voz solista** (mono o estéreo); no en acordes ni coros a la vez.
 - Coloca Eazy Tune **antes** de la reverb / delay.
-- Latencia ≈ 32–35 ms: el DAW la compensa automáticamente. Para grabar escuchándote sin retraso, actívalo después de grabar o usa el modo de baja latencia del DAW.
+- Latencia ≈ 32–35 ms: el DAW la compensa automáticamente. Para **grabar escuchándote** enciende **LOW LATENCY** (≈ 8 ms con Alto/Tenor, ≈ 7 ms con Soprano, ≈ 13 ms con Low Male) y apágalo al mezclar: la calidad es un poco mejor, sobre todo en voces graves.
 
 ## Cómo funciona
 

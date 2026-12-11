@@ -56,7 +56,8 @@ namespace
     std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, float humanize, int& latency)
     {
         PitchCorrector pc;
-        pc.setVoiceType (1);
+        pc.setVoiceType (std::getenv ("VOICE") ? std::atoi (std::getenv ("VOICE")) : 1);
+        pc.setLowLatency (std::getenv ("LL") != nullptr);
         pc.prepare (sr, 1);
         pc.setScale (scale);
         pc.setRetuneMs (retuneMs);

@@ -85,6 +85,7 @@ private:
     std::atomic<float>* mixParam = nullptr;
     std::atomic<float>* humanizeParam = nullptr;
     std::atomic<float>* voiceParam = nullptr;
+    std::atomic<float>* lowLatParam = nullptr;
     std::atomic<int> presetIndex { 1 };
     std::atomic<float>* keyParam = nullptr;
     std::atomic<float>* scaleParam = nullptr;
