@@ -96,6 +96,10 @@ private:
     int heldTarget = -1000;
     juce::int64 noteStart = 0;
     float centreMidi = 0.0f;
+    float stableMidi = 0.0f, anchorMidi = 0.0f, slowCentre = 0.0f, vibAmount = 0.0f;
+public:
+    float stabTau = 0.06f, stabJump = 1.0f, hyster = 0.85f, anchorMove = 0.4f, anchorFollow = 0.3f;   // estabilizador de nota (ajustable en pruebas)
+private:
     float lastF0 = 0.0f;
     int octaveHold = 0;
     std::array<float, 3> recentF0 {};

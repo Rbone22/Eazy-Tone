@@ -20,16 +20,18 @@ private:
     int hover = -1;
 };
 
-/** Perilla grande de MIX: anillo con degradado ORIGINAL -> AFINADA y el porcentaje en el centro. */
-class MixKnob : public juce::Slider
+/** Perilla grande de anillo (RETUNE, HUMANIZE y MIX): degradado de color, valor y estado en el centro. */
+class RingKnob : public juce::Slider
 {
 public:
-    MixKnob();
+    explicit RingKnob (int mode);   // 0 = RETUNE, 1 = HUMANIZE, 2 = MIX
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent& e) override { hover = true; Slider::mouseEnter (e); repaint(); }
     void mouseExit (const juce::MouseEvent& e) override { hover = false; Slider::mouseExit (e); repaint(); }
+    float pulse = 0.0f;   // brillo animado (lo pone el panel)
 
 private:
+    int mode;
     bool hover = false;
 };
 
@@ -44,22 +46,23 @@ public:
     void resized() override;
 
     static constexpr int baseWidth = 720, baseHeight = 530;
+    /** Avanza la animación un fotograma (lo usa la herramienta de vídeo de demostración). */
+    void tick() { timerCallback(); }
 
 private:
     void timerCallback() override;
     void updateButtons();
 
     void drawBody (juce::Graphics&);
-    void drawScreen (juce::Graphics&, juce::Rectangle<float>);
-    void drawNoteHalf (juce::Graphics&, juce::Rectangle<float>);
-    void drawGraphHalf (juce::Graphics&, juce::Rectangle<float>);
+    void drawHero (juce::Graphics&, juce::Rectangle<float>);
+    void drawOrb (juce::Graphics&, juce::Point<float> centre, float radius);
+    void drawTrail (juce::Graphics&, juce::Rectangle<float>);
     void drawSourceBar (juce::Graphics&, juce::Rectangle<float>);
-    void drawKeyCard (juce::Graphics&, juce::Rectangle<float>);
-    void drawTuneCard (juce::Graphics&, juce::Rectangle<float>);
+    void drawKnobRow (juce::Graphics&, juce::Rectangle<float>);
     void showPresetMenu();
     void showVoiceMenu();
     void drawSidePanel (juce::Graphics&, juce::Rectangle<float>);
-    void drawMiniKeyboard (juce::Graphics&, juce::Rectangle<float>);
+    void drawSideBackground (juce::Graphics&, juce::Rectangle<float>);
     void drawPiano (juce::Graphics&, juce::Rectangle<float>);
     static void drawText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Colour, const juce::Font&,
                           juce::Justification = juce::Justification::centred);
@@ -67,10 +70,9 @@ private:
     EazyTuneProcessor& processor;
     EazyLookAndFeel lnf;
 
-    juce::Slider retuneKnob, humanizeKnob;
-    MixKnob mixKnob;
+    RingKnob retuneKnob { 0 }, humanizeKnob { 1 }, mixKnob { 2 };
     juce::ToggleButton activeButton;
-    juce::TextButton prevKey { "<" }, nextKey { ">" }, majorButton { "MAJOR" }, minorButton { "MINOR" }, chromButton { "CHROM" };
+    juce::TextButton prevKey { "<" }, nextKey { ">" }, majorButton { "MAJ" }, minorButton { "MIN" }, chromButton { "CHR" };
     juce::TextButton linkButton { "LINK A" }, prevPreset { "<" }, nextPreset { ">" }, presetButton { "PRESET" },
                      prevVoice { "<" }, nextVoice { ">" }, voiceButton { "Alto/Tenor" };
     ThemeSelector themeSelector;
@@ -87,15 +89,22 @@ private:
     std::array<float, 12> scaleLevel {}, tonicLevel {};
     std::array<float, 128> keyGlow {};
     float pianoStart = 48.0f;
+    // Mapa de calor: cuánto tiempo has cantado cada nota (se enfría poco a poco)
+    std::array<float, 128> heat {};
+    // Orbe: nivel de voz suavizado, fase de animación, giro de las partículas, "en el tono" (0..1)
+    float level = 0.0f, time = 0.0f, spin = 0.0f, inTune = 0.0f, voicedAmt = 0.0f;
     int frame = 0;
+    juce::Image bgCache, heroBg, heroCache;
+    int bgTheme = -1, heroTheme = -1, heroFrame = -100;
+    float bgScale = 0.0f, heroScale = 0.0f;
+    juce::String lastStateKey;
 
     const juce::Rectangle<float> body     { 0.0f, 0.0f, 720.0f, 530.0f };
     const juce::Rectangle<float> side     { 544.0f, 0.0f, 176.0f, 530.0f };
-    const juce::Rectangle<float> screen   { 38.0f, 28.0f, 482.0f, 170.0f };
-    const juce::Rectangle<float> sourceBar{ 38.0f, 214.0f, 482.0f, 30.0f };
-    const juce::Rectangle<float> keyC     { 38.0f, 258.0f, 160.0f, 156.0f };
-    const juce::Rectangle<float> tuneC    { 210.0f, 258.0f, 310.0f, 156.0f };
-    const juce::Rectangle<float> pianoC   { 38.0f, 428.0f, 482.0f, 84.0f };
+    const juce::Rectangle<float> sourceBar{ 30.0f, 16.0f, 496.0f, 30.0f };
+    const juce::Rectangle<float> hero     { 30.0f, 58.0f, 496.0f, 236.0f };
+    const juce::Rectangle<float> knobRow  { 30.0f, 306.0f, 496.0f, 116.0f };
+    const juce::Rectangle<float> pianoC   { 30.0f, 432.0f, 496.0f, 84.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EazyTunePanel)
 };

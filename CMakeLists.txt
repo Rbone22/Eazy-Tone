@@ -79,6 +79,12 @@ if(EAZYTUNE_BUILD_TESTS)
     target_include_directories(FileProbe PRIVATE Source)
     target_compile_definitions(FileProbe PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(FileProbe PRIVATE juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
+
+    juce_add_console_app(MidBench PRODUCT_NAME "MidBench")
+    target_sources(MidBench PRIVATE tests/MidBench.cpp Source/PitchCorrector.cpp)
+    target_include_directories(MidBench PRIVATE Source)
+    target_compile_definitions(MidBench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(MidBench PRIVATE juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
 endif()
 
 option(EAZYTUNE_BUILD_SNAPSHOT "Build UI snapshot tool" OFF)
@@ -89,4 +95,11 @@ if(EAZYTUNE_BUILD_SNAPSHOT)
     target_compile_definitions(Snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
         JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.2.0")
     target_link_libraries(Snapshot PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+
+    juce_add_console_app(Demo PRODUCT_NAME "Demo")
+    target_sources(Demo PRIVATE tests/Demo.cpp ${EAZYTUNE_SOURCES})
+    target_include_directories(Demo PRIVATE Source)
+    target_compile_definitions(Demo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+        JucePlugin_Name="Eazy Tune" JucePlugin_VersionString="1.2.0")
+    target_link_libraries(Demo PRIVATE juce::juce_audio_formats juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
 endif()

@@ -81,6 +81,7 @@ void PitchCorrector::reset()
     lastF0 = 0.0f;
     octaveHold = 0;
     recentF0.fill (0.0f);
+    stableMidi = 0.0f;
     meterIn = meterTarget = meterOut = -1.0f;
 }
 
@@ -270,9 +271,17 @@ int PitchCorrector::chooseTarget (float midi)
 
     auto allowed = [this] (int note) { return scale[(size_t) (((note % 12) + 12) % 12)]; };
 
-    // Histéresis: mantiene la nota actual mientras la voz esté a menos de ~0.65 semitonos
-    if (currentTarget > -1000 && allowed (currentTarget) && std::abs (midi - (float) currentTarget) < 0.65f)
-        return currentTarget;
+    // Histéresis con ancla: mientras el centro de la voz no se mueva (vibrato, voz entre dos notas) se
+    // mantiene la nota; si el centro se desplaza de verdad (cambio de nota), se elige la más cercana.
+    if (currentTarget > -1000 && allowed (currentTarget))
+    {
+        const float dist = std::abs (midi - (float) currentTarget);
+        const bool centreMoved = std::abs (midi - anchorMidi) > anchorMove;
+        if (dist < anchorFollow)
+            anchorMidi = midi;   // el centro sigue dentro de la nota: el ancla lo acompaña
+        if (dist < (centreMoved ? 0.5f : hyster))
+            return currentTarget;
+    }
 
     int best = (int) std::round (midi);
     for (int d = 0; d <= 6; ++d)
@@ -287,6 +296,7 @@ int PitchCorrector::chooseTarget (float midi)
         }
     }
     currentTarget = best;
+    anchorMidi = midi;
     return best;
 }
 
@@ -322,7 +332,27 @@ void PitchCorrector::placeGrain()
     if (voiced && enabled)
     {
         const float midi = hzToMidi ((float) (sr / Pf), referenceHz);
-        const int target = chooseTarget (midi);
+
+        // Estabilizador de nota: la nota objetivo se elige con el CENTRO de la voz (filtrada), no con cada
+        // instante, para que el vibrato o una voz entre dos notas no haga saltar la corrección de una nota
+        // a otra ("trino" falso). Los saltos reales (más de ~1 semitono) se siguen al momento.
+        // Si hay vibrato (la voz oscila alrededor de un centro) el centro se filtra más; en una nota recta
+        // o recién empezada se sigue rápido, así los cambios de nota reales no llegan tarde.
+        if (stableMidi <= 0.0f || std::abs (midi - stableMidi) > stabJump)
+        {
+            stableMidi = slowCentre = midi;
+            vibAmount = 0.0f;
+        }
+        else
+        {
+            slowCentre += (midi - slowCentre) * (1.0f - std::exp (-dt / 0.08f));
+            const float dev = std::abs (midi - slowCentre);
+            if (dev > 0.6f) { slowCentre = midi; vibAmount *= 0.5f; }   // escalón, no vibrato
+            else vibAmount += (dev - vibAmount) * (1.0f - std::exp (-dt / 0.12f));
+            const float tau = juce::jmap (juce::jlimit (0.0f, 1.0f, (vibAmount - 0.04f) / 0.12f), 0.008f, stabTau);
+            stableMidi += (midi - stableMidi) * (1.0f - std::exp (-dt / tau));
+        }
+        const int target = chooseTarget (stableMidi);
 
         // Humanize: en notas sostenidas se corrige el CENTRO de la nota (media lenta) en lugar de cada
         // instante, así el vibrato y la expresión se conservan pero la nota queda exactamente afinada.
@@ -353,7 +383,7 @@ void PitchCorrector::placeGrain()
     {
         meterIn = -1.0f;
         meterTarget = -1.0f;
-        if (! voiced) { currentTarget = -1000; heldTarget = -1000; }
+        if (! voiced) { currentTarget = -1000; heldTarget = -1000; stableMidi = 0.0f; }
     }
 
     const float alpha = effRetune <= 0.5f ? 1.0f : 1.0f - std::exp (-dt * 1000.0f / effRetune);

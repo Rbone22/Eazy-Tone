@@ -205,6 +205,15 @@ void EazyTuneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     corrector.setMix (active ? mixParam->load() / 100.0f : 0.0f);
 
     corrector.setVoiceType ((int) voiceParam->load());
+    // Nivel de la voz de entrada (para la animación de la interfaz)
+    {
+        float peak = 0.0f;
+        for (int ch = 0; ch < numIn; ++ch)
+            peak = juce::jmax (peak, buffer.getMagnitude (ch, 0, buffer.getNumSamples()));
+        const float prev = inputLevel.load();
+        inputLevel.store (peak > prev ? peak : prev * 0.9f + peak * 0.1f);
+    }
+
     corrector.process (buffer.getArrayOfWritePointers(), numIn, buffer.getNumSamples());
 
     // El tipo de voz cambia la latencia: se informa al DAW para que la compense

@@ -65,6 +65,8 @@ public:
     PitchCorrector::Meter getMeter() const noexcept { return corrector.getMeter(); }
     int getHistory (float* in, float* out, int n) const { return corrector.getHistory (in, out, n); }
     double getLatencyMs() const noexcept { return corrector.getLatencyMs(); }
+    /** Pico reciente de la entrada (0..1), para animar la interfaz. */
+    float getInputLevel() const noexcept { return inputLevel.load(); }
 
     static std::array<bool, 12> scaleMask (int tonic, int scale);
 
@@ -89,4 +91,5 @@ private:
     std::atomic<float>* linkParam = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EazyTuneProcessor)
+    std::atomic<float> inputLevel { 0.0f };
 };
