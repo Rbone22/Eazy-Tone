@@ -48,7 +48,7 @@ static float measureMidi (const std::vector<float>& x, double sr, int start, int
     return vals[vals.size() / 2];
 }
 
-static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f, int voiceType = 1, bool lowLatency = false)
+static std::vector<float> run (const std::vector<float>& in, double sr, const std::array<bool, 12>& scale, float retuneMs, int& latency, float humanize = 0.0f, int voiceType = 1, bool lowLatency = false, float mix = 1.0f)
 {
     PitchCorrector pc;
     pc.setVoiceType (voiceType);
@@ -57,7 +57,7 @@ static std::vector<float> run (const std::vector<float>& in, double sr, const st
     pc.setScale (scale);
     pc.setRetuneMs (retuneMs);
     pc.setHumanize (humanize);
-    pc.setMix (1.0f);
+    pc.setMix (mix);
     latency = pc.getLatencySamples();
 
     std::vector<float> buf = in;
@@ -252,6 +252,24 @@ int main()
             failures += ok ? 0 : 1;
             std::printf ("%s low latency sr %6.0f seg %d: out %6.2f (target %.0f, error %+5.1f c)  latency %.1f ms\n",
                          ok ? "ok  " : "FAIL", sr, s, outM, expected[s], err, latency * 1000.0 / sr);
+        }
+    }
+
+    // MIX parcial: corrige una parte del camino y suena UNA sola voz (sin efecto doblado)
+    {
+        const double sr = 48000.0;
+        const auto voice = makeVoice (sr, { { 2.0, 57.40 } }, { 57.40 }, 0.0);   // A3 +40 c
+        for (float mix : { 0.5f, 0.25f })
+        {
+            int latency = 0;
+            const auto out = run (voice, sr, cMajor, 0.0f, latency, 0.0f, 1, false, mix);
+            const float m = measureMidi (out, sr, (int) (0.5 * sr), (int) (1.0 * sr));
+            const float expected = 57.40f - 0.40f * mix;
+            // Una sola voz: el tono se mantiene estable (dos voces mezcladas harían batir el detector)
+            const float spread = pitchSpreadCents (out, sr, (int) (0.5 * sr), (int) (1.0 * sr));
+            const bool ok = std::abs (m - expected) * 100.0f < 4.0f && spread < 3.0f;
+            failures += ok ? 0 : 1;
+            std::printf ("%s mix %.0f%%: out %.3f (expected %.3f), pitch spread %.1f c\n", ok ? "ok  " : "FAIL", mix * 100.0f, m, expected, spread);
         }
     }
 

@@ -31,7 +31,7 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 | **RETUNE** | Velocidad de corrección: **0 ms** = efecto robot / hard-tune, **10–30 ms** = moderno, **40–100 ms** = natural, **>100 ms** = sutil. |
 | **HUMANIZE** | En notas largas conserva tu vibrato y expresión pero deja el **centro de la nota exactamente afinado**; las notas cortas se afinan con RETUNE. **0 %** = todo corregido al 100 % (robot puro). |
 | **VOICE** | Tipo de voz, como en Auto-Tune: **Soprano** (150–1200 Hz, voces agudas, latencia 22 ms), **Alto/Tenor** (85–900 Hz, la mayoría, 35 ms), **Low Male** (60–500 Hz, voces graves, 47 ms), **Instrument** (58–1200 Hz). Elegir bien el rango evita saltos de octava y mejora la precisión. |
-| **MIX** | Perilla grande: **0 % = ORIGINAL** (tu voz sin tocar), **100 % = AFINADA**, en medio = **MEZCLA**. Doble clic = 100 %. |
+| **MIX** | Cuánto se afina tu voz: **100 % = AFINADA** (corrección completa), **50 %** = corrige la mitad del camino, **0 % = ORIGINAL** (tu voz sin tocar). Siempre suena **una sola voz** (sin efecto de voz doblada). Doble clic = 100 %. |
 | **Piano** (abajo) | Teclado animado de 3 octavas: notas **en la escala** (color), **fuera** de la escala (gris con raya), **tónica** (acento), la **nota afinada** se ilumina y la flecha ▼ sigue **tu voz**. **Mapa de calor**: las notas que más cantas se llenan de color desde abajo y se enfrían poco a poco. |
 | **LOW LATENCY** | Modo de baja latencia para grabar escuchándote en vivo (≈ 8 ms en voces medias). Usa granos más cortos y la última nota detectada; apágalo para mezclar. |
 | **TUNE** | Enciende / apaga la corrección (automatizable). |
@@ -46,7 +46,7 @@ Funciona en **FL Studio**, **Cubase**, **Ableton Live**, **Studio One**, **Reape
 | **Hard Tune** | 0 ms | 0 % | 100 % | Efecto robot clásico del R&B / hip-hop de los 2000 |
 | **Melodic Trap** | 3 ms | 10 % | 100 % | Rápido y "cristalino" para rap melódico / trap |
 | **R&B Smooth** | 15 ms | 40 % | 100 % | Melismas limpios: rápido en notas cortas, natural en las largas |
-| **Robot Blend** | 0 ms | 0 % | 60 % | Robot mezclado con la voz original (efecto doblado) |
+| **Robot Lite** | 0 ms | 0 % | 60 % | Efecto robot al 60 %: más suave que Hard Tune |
 | **Subtle Fix** | 80 ms | 60 % | 100 % | Casi imperceptible, solo corrige notas desafinadas |
 
 Elige el preset con **< >** o haciendo clic en el nombre. También aparecen como *programas* en el menú de presets de tu DAW. Para el efecto robot más marcado usa **Hard Tune** y la escala correcta (con LINK es automático).

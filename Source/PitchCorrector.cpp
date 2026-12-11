@@ -10,6 +10,7 @@ void PitchCorrector::prepare (double sampleRate, int numChannels)
 {
     sr = sampleRate > 0 ? sampleRate : 44100.0;
     numCh = juce::jlimit (1, 2, numChannels);
+    wetStep = (float) (1.0 - std::exp (-1.0 / (0.01 * sr)));   // ~10 ms
 
     // Búferes de análisis dimensionados para el rango más grave (55 Hz); cada tipo de voz usa una parte
     const int compare = juce::jmax (512, (int) std::lround (512.0 * sr / 48000.0));
@@ -92,6 +93,7 @@ void PitchCorrector::reset()
     recentF0.fill (0.0f);
     stableMidi = 0.0f;
     meterIn = meterTarget = meterOut = -1.0f;
+    wetGain = mix > 0.001f ? 1.0f : 0.0f;
 }
 
 //==============================================================================
@@ -383,8 +385,10 @@ void PitchCorrector::placeGrain()
         }
         const float measured = midi + (centreMidi - midi) * ramp;
 
+        // MIX = cuánta corrección se aplica (100 % = a la nota, 50 % = la mitad del camino). Suena una
+        // sola voz: no se mezcla la original con la afinada (eso daba un efecto de voz doblada).
         if (target > -1000)
-            desired = juce::jlimit (-6.0f, 6.0f, (float) target - measured);
+            desired = juce::jlimit (-6.0f, 6.0f, (float) target - measured) * mix;
         meterIn = midi;
         meterTarget = target > -1000 ? (float) target : midi;
     }
@@ -500,13 +504,15 @@ void PitchCorrector::process (float* const* channels, int numChannels, int numSa
         while (nextSynthMark - lookahead <= (double) out)
             placeGrain();
 
+        // Con MIX en 0 % (o el plugin apagado) sale la voz original exacta; fundido corto al cambiar
+        wetGain += ((mix > 0.001f ? 1.0f : 0.0f) - wetGain) * wetStep;
         const float wet = acc[(size_t) (out & bufMask)];
         acc[(size_t) (out & bufMask)] = 0.0f;
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
             const float d = dry[(size_t) juce::jmin (ch, chans - 1)][(size_t) (out & bufMask)];
-            channels[ch][i] = d * (1.0f - mix) + wet * mix;
+            channels[ch][i] = d + (wet - d) * wetGain;
         }
     }
 }

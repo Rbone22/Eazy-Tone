@@ -75,7 +75,7 @@ const std::vector<EazyTuneProcessor::Preset>& EazyTuneProcessor::getPresets()
         { "Hard Tune",     "Classic robotic hard-tune effect (2000s R&B / hip-hop)",    0.0f,  0.0f, 100.0f },
         { "Melodic Trap",  "Fast, glassy tuning for melodic rap and trap",              3.0f, 10.0f, 100.0f },
         { "R&B Smooth",    "Smooth runs: fast on short notes, natural on long ones",   15.0f, 40.0f, 100.0f },
-        { "Robot Blend",   "Hard-tune mixed with the dry voice for a doubled effect",   0.0f,  0.0f,  60.0f },
+        { "Robot Lite",    "Robot effect at 60 %: hard-tune but softer",               0.0f,  0.0f,  60.0f },
         { "Subtle Fix",    "Barely noticeable, only catches off notes",                80.0f, 60.0f, 100.0f },
     };
     return presets;

@@ -114,6 +114,7 @@ private:
     std::array<bool, 12> scale {};
     float humanize = 0.0f;
     float retuneMs = 20.0f, mix = 1.0f, referenceHz = 440.0f;
+    float wetGain = 1.0f, wetStep = 0.002f;
     bool enabled = true;
 
     std::atomic<float> meterIn { -1.0f }, meterTarget { -1.0f }, meterOut { -1.0f };

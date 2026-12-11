@@ -140,7 +140,7 @@ RingKnob::RingKnob (int m) : mode (m)
     else
     {
         setDoubleClickReturnValue (true, 100.0);
-        setTooltip (CharPointer_UTF8 ("MIX: 0 % = solo tu voz ORIGINAL, 100 % = voz AFINADA. Doble clic = 100 %."));
+        setTooltip (CharPointer_UTF8 ("MIX: cuánto se afina tu voz. 100 % = afinación completa, 50 % = corrige la mitad, 0 % = tu voz original. Siempre suena una sola voz. Doble clic = 100 %."));
     }
 }
 
@@ -220,7 +220,7 @@ void RingKnob::paint (Graphics& g)
     else
     {
         value = String (v) + "%";
-        state = v <= 0 ? "ORIGINAL" : v >= 100 ? "AFINADA" : "MEZCLA";
+        state = v <= 0 ? "ORIGINAL" : v >= 100 ? "AFINADA" : "PARCIAL";
     }
     g.setColour (Colours::white);
     g.setFont (EazyLookAndFeel::font (inner * (value.length() > 4 ? 0.42f : 0.52f), true));
@@ -820,12 +820,12 @@ void EazyTunePanel::drawKnobRow (Graphics& g, Rectangle<float> r)
     EazyLookAndFeel::drawCard (g, r, {});
     const float colW = r.getWidth() / 3.0f;
     const char* names[] = { "RETUNE", "HUMANIZE", "MIX" };
-    const char* hints[] = { "velocidad", "naturalidad", "original / afinada" };
+    const char* hints[] = { "velocidad", "naturalidad", "cu\xc3\xa1nto afina" };
     for (int i = 0; i < 3; ++i)
     {
         const float cx = r.getX() + colW * ((float) i + 0.5f);
         drawText (g, names[i], { cx - 70.0f, r.getBottom() - 26.0f, 140.0f, 12.0f }, theme().textDark, EazyLookAndFeel::font (10.5f, true, 0.18f));
-        drawText (g, hints[i], { cx - 70.0f, r.getBottom() - 14.0f, 140.0f, 10.0f }, theme().textMid, EazyLookAndFeel::font (8.5f));
+        drawText (g, String (CharPointer_UTF8 (hints[i])), { cx - 70.0f, r.getBottom() - 14.0f, 140.0f, 10.0f }, theme().textMid, EazyLookAndFeel::font (8.5f));
         if (i > 0)
         {
             g.setColour (theme().textMid.withAlpha (0.15f));
